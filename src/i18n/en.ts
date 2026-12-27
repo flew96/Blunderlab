@@ -1,0 +1,229 @@
+import type { Fact } from '../chess/explain.ts'
+import type { ImportProblem } from '../chess/pgn.ts'
+import { formatScore } from '../chess/score.ts'
+import type { Messages } from './ru.ts'
+
+const NAME: Record<string, string> = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' }
+const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
+
+function gained(gain: number): string {
+  if (gain >= 8) return 'the queen'
+  if (gain >= 5) return 'a rook'
+  if (gain >= 3) return 'a piece'
+  return gain === 2 ? 'two pawns or the exchange' : 'a pawn'
+}
+
+const importErrors: Record<ImportProblem, (detail: string) => string> = {
+  badMove: (move) => `The move “${move}” is impossible in this position. Check the game text.`,
+  badPgn: () => 'Could not read this PGN. It needs moves like “1. e4 e5 2. Nf3 Nc6”.',
+  variant: (name) => `The variant “${name}” is not supported, only standard chess.`,
+  noMoves: () => 'There are no moves in this text.',
+  notFound: (name) => `Player ${name} was not found. Check the username.`,
+  noGames: () => 'This player has no standard chess games.',
+  tooMany: () => 'The site asks to slow down: too many requests. Try again in a minute.',
+  network: (site) => `${site} is not responding. Check your connection and try again.`,
+  chesscomLink: () =>
+    'Chess.com does not share games by link. Find the game by username, or copy its PGN from Share.',
+  badImage: () => 'Could not open this image. PNG, JPG and WebP work.',
+}
+
+function fact(f: Fact): string {
+  switch (f.k) {
+    case 'checkmate':
+      return 'Checkmate. The game is over.'
+    case 'sacrifice': {
+      const what = `The ${NAME[f.piece]} sacrifice on ${f.square}`
+      if (f.mate) return `${what} forces mate in ${f.mate}.`
+      return f.winning ? `${what} works, and the position is winning.` : `${what} works and keeps the balance.`
+    }
+    case 'only':
+      return f.second
+        ? `The only move that holds ${formatScore(f.score)}. The next best, ${f.second.san}, gives ${formatScore(f.second.score)}.`
+        : 'The only move that holds the evaluation.'
+    case 'top':
+      return 'The engine would play the same.'
+    case 'near':
+      return `Almost as good as ${f.san}, the engine’s first choice.`
+    case 'fine':
+      return `A normal move, but ${f.san} is a little more accurate.`
+    case 'theory':
+      return 'A known opening move.'
+    case 'forced':
+      return 'There are no other legal moves.'
+    case 'swing':
+      return `The evaluation went from ${formatScore(f.from)} to ${formatScore(f.to)}.`
+    case 'getsMated':
+      return f.n === 1 ? `The opponent mates next move with ${f.san}.` : `The opponent has mate in ${f.n}, starting with ${f.san}.`
+    case 'hangs':
+      return `The ${NAME[f.piece]} on ${f.square} is undefended, and ${f.san} takes it.`
+    case 'losesAt':
+      return `After ${f.san} the opponent wins material on ${f.square}.`
+    case 'fork':
+      return f.a === f.b ? `${f.san} attacks two ${NAME[f.a]}s at once.` : `${f.san} attacks the ${NAME[f.a]} and the ${NAME[f.b]} at once.`
+    case 'losesMaterial':
+      return `After ${f.san} the opponent wins ${gained(f.gain)} in a few moves.`
+    case 'missedMate':
+      return f.n === 1 ? `There was mate in one: ${f.san}.` : `There was mate in ${f.n}, starting with ${f.san}.`
+    case 'missedCapture':
+      return `${f.san} is stronger and wins a ${NAME[f.piece]}.`
+    case 'missedFork':
+      return f.a === f.b ? `${f.san} is stronger, with a double attack.` : `${f.san} is stronger, hitting the ${NAME[f.a]} and the ${NAME[f.b]} at once.`
+    case 'missedMaterial':
+      return `${f.san} is stronger and goes on to win ${gained(f.gain)}.`
+    case 'stronger':
+      return `${f.san} is stronger.`
+  }
+}
+
+export const en: Messages = {
+  locale: 'en',
+  title: 'Blunderlab: free chess game review',
+  nav: { new: 'New review', language: 'Language', toLight: 'Light theme', toDark: 'Dark theme' },
+  home: {
+    title: 'Review a game',
+    saved: 'My games',
+    remove: 'Delete review',
+    unfinished: 'unfinished',
+  },
+  source: {
+    label: 'Where the game comes from',
+    site: 'Site',
+    image: 'Board screenshot',
+    orDrop: 'or drop a file',
+    username: (site) => `${site} username`,
+    show: 'Show games',
+    loading: 'Loading…',
+    more: 'Show more',
+    paste: 'PGN, FEN or a Lichess game link',
+    placeholder: '1. e4 e5 2. Nf3 Nc6 3. Bb5 …',
+    analyze: 'Review',
+    openFile: 'Open a file',
+    several: (n) => `The file has ${n} games. Which one do you want to review?`,
+    setUp: 'Set up the pieces by hand',
+    recognizing: 'Recognizing the position…',
+    loadingModel: 'Loading the neural network, only needed once…',
+    win: 'won',
+    loss: 'lost',
+    draw: 'draw',
+  },
+  speed: { bullet: 'bullet', blitz: 'blitz', rapid: 'rapid', classical: 'classical', daily: 'correspondence' },
+  side: { w: 'White', b: 'Black' },
+  review: {
+    progress: (done, total) => `Positions checked: ${done} of ${total}`,
+    cancel: 'Stop',
+    failed: 'The engine did not start. Reload the page or try another browser.',
+    retry: 'Try again',
+    report: 'Report',
+    moves: 'Moves',
+    practice: 'Fix your mistakes',
+    accuracy: 'Accuracy',
+    fix: 'Go through the mistakes',
+    look: 'Go through the moves',
+    deeper: 'Check deeper',
+    byPhase: 'Accuracy by phase',
+    opening: 'Opening',
+    bookUntil: (move) => `known theory up to ${move}`,
+    start: 'Starting position',
+    better: 'Better was',
+    showLine: 'Show on the board',
+    engine: 'Engine',
+    depth: (n) => `depth ${n}`,
+    thinking: 'thinking…',
+    instead: (move) => `instead of ${move}`,
+    removeLine: 'Delete this line',
+    engineOff: 'Turn the engine on to check this move',
+    meanwhile: 'You can already browse and try moves',
+    back: 'Back to the game',
+    tryMove: 'Drag a piece, or tap it, to test your own move',
+    copyPgn: 'Copy PGN',
+    copied: 'Copied',
+    chart: 'Evaluation by move',
+    time: 'Time per move',
+    seconds: (n) => (n < 60 ? `${n < 10 ? n.toFixed(1) : Math.round(n)} s` : `${Math.floor(n / 60)} min ${Math.round(n % 60)} s`),
+    showMoves: (label) => `Show moves: ${label}`,
+    gameNotFound: 'This review is not in your browser. It may have been deleted.',
+    goHome: 'Review a new game',
+  },
+  controls: {
+    first: 'To the start',
+    prev: 'Previous move',
+    next: 'Next move',
+    last: 'To the end',
+    flip: 'Flip the board',
+    prevError: 'Previous mistake',
+    nextError: 'Next mistake',
+  },
+  practice: {
+    task: (played) => `The game went ${played}. Find a stronger move.`,
+    counter: (i, n) => `Position ${i} of ${n}`,
+    checking: 'Checking the move…',
+    right: (san) => `${san} is right, the best move`,
+    close: (san, best) => `${san} works too. The engine prefers ${best}.`,
+    wrong: (san) => `${san} does not solve the problem. Try again.`,
+    shown: (best) => `The best move is ${best}`,
+    hint: 'Hint',
+    hinted: (piece) => `Move the ${NAME[piece]}`,
+    show: 'Show the move',
+    next: 'Next position',
+    again: 'Start over',
+    none: 'This side made no mistakes',
+    done: (solved, n) => `Done. Solved without help: ${solved} of ${n}.`,
+  },
+  editor: {
+    title: 'Set up a position',
+    fromImage: 'Check the position',
+    hint: 'Drag a piece onto the board, or pick it and tap a square. Drag a piece off the board to remove it.',
+    erase: 'Remove a piece',
+    turn: 'To move',
+    bottom: 'At the bottom',
+    analyze: 'Analyze the position',
+    reset: 'As in the image',
+    clear: 'Clear',
+    initial: 'Starting position',
+    original: 'Your screenshot',
+    noGrid: 'The edges of the board were not found, so the whole image was read as the board. Try cropping the screenshot to the board.',
+    doubtful: (squares) => `The neural network is unsure about ${squares}. They are marked in red.`,
+  },
+  position: {
+    title: 'Position analysis',
+    edit: 'Edit the position',
+    copyFen: 'Copy FEN',
+    downloadPgn: 'Download PGN',
+    openLichess: 'Open on Lichess',
+    openChesscom: 'Open on Chess.com',
+    over: { checkmate: 'Checkmate', stalemate: 'Stalemate, a draw', draw: 'Draw' },
+    badFen: 'This position is impossible',
+  },
+  board: { promote: 'Promote the pawn to', white: 'White at the bottom', black: 'Black at the bottom' },
+  piece: (code) => cap(NAME[code]),
+  footer: 'Everything is computed in your browser. Engine: Stockfish.js 19 (GPLv3), pieces by Colin M.L. Burnett (GPLv2+), openings from Lichess (CC0).',
+  sourceCode: 'Source code',
+  categories: {
+    brilliant: 'Brilliant',
+    great: 'Great move',
+    best: 'Best move',
+    excellent: 'Excellent',
+    good: 'Good',
+    book: 'Theory',
+    forced: 'Only move',
+    inaccuracy: 'Inaccuracy',
+    mistake: 'Mistake',
+    miss: 'Missed chance',
+    blunder: 'Blunder',
+  },
+  phases: { opening: 'Opening', middlegame: 'Middlegame', endgame: 'Endgame' },
+  problems: {
+    noWhiteKing: 'There is no white king',
+    noBlackKing: 'There is no black king',
+    extraKing: 'Two kings of the same color',
+    whitePawns: 'More than eight white pawns',
+    blackPawns: 'More than eight black pawns',
+    pawnRank: 'A pawn stands on the first or last rank',
+    whitePieces: 'More than sixteen white pieces',
+    blackPieces: 'More than sixteen black pieces',
+    waitingInCheck: 'The side that just moved is in check. Check whose turn it is',
+  },
+  importError: (code, detail) => importErrors[code](detail),
+  fact,
+  opening: (name) => name,
+}

@@ -1,0 +1,211 @@
+import { use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Chess } from 'chess.js'
+import { keyMoment } from './chess/moment.ts'
+import { parseGame } from './chess/pgn.ts'
+import type { Color, OpeningBook } from './chess/types.ts'
+import type { Strength } from './engine/analyze.ts'
+import { useI18n, type Lang } from './i18n/context.ts'
+import { getGame, gameId, saveGame, setLines } from './store/library.ts'
+import { read, write } from './store/storage.ts'
+import { EditorView, type EditorInput } from './ui/EditorView.tsx'
+import { GameView } from './ui/GameView.tsx'
+import { Home } from './ui/Home.tsx'
+import { Icon } from './ui/Icon.tsx'
+import { PositionView } from './ui/PositionView.tsx'
+import { Segmented } from './ui/Segmented.tsx'
+import { useErrorText } from './ui/useErrorText.ts'
+import { recognizeImage } from './vision/recognize.ts'
+
+const bookPromise = import('./data/openings.json').then((m) => m.default as unknown as OpeningBook)
+
+type Route =
+  | { view: 'home' }
+  | { view: 'game'; id: string }
+  | { view: 'position'; fen: string; side: Color }
+  | { view: 'editor' }
+
+function parseRoute(hash: string): Route {
+  const [, view, value, extra] = hash.split('/')
+  if (view === 'game' && value) return { view, id: value }
+  if (view === 'position' && value) return { view, fen: decodeURIComponent(value), side: extra === 'b' ? 'b' : 'w' }
+  if (view === 'editor') return { view }
+  return { view: 'home' }
+}
+
+const open = (hash: string) => {
+  location.hash = hash
+}
+
+function useRoute(): [string, Route] {
+  const [hash, setHash] = useState(location.hash)
+  useEffect(() => {
+    const onChange = () => {
+      setHash(location.hash)
+      window.scrollTo(0, 0)
+    }
+    window.addEventListener('hashchange', onChange)
+    return () => window.removeEventListener('hashchange', onChange)
+  }, [])
+  return [hash, useMemo(() => parseRoute(hash), [hash])]
+}
+
+function useTheme(): [string, () => void] {
+  const [theme, setTheme] = useState(() => read<string>('theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'))
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+  }, [theme])
+  return [theme, () => {
+    const next = theme === 'dark' ? 'light' : 'dark'
+    setTheme(next)
+    write('theme', next)
+  }]
+}
+
+export function App() {
+  const { t, lang, setLang } = useI18n()
+  const errorText = useErrorText()
+  const book = use(bookPromise)
+  const [hash, route] = useRoute()
+  const [theme, toggleTheme] = useTheme()
+  const [editor, setEditor] = useState<EditorInput>({ key: 0 })
+  const [stage, setStage] = useState<'model' | 'image' | null>(null)
+  const [imageError, setImageError] = useState<unknown>(null)
+  const [version, setVersion] = useState(0)
+  const latest = useRef(0)
+
+  const startGame = (pgn: string, side?: Color, strength: Strength = 'normal') => {
+    const game = parseGame(pgn)
+    const id = gameId(game.pgn)
+    const known = getGame(id)
+    if (!known?.review.evals || (strength === 'deep' && known.entry.strength !== 'deep')) {
+      const { white, black, result, date } = game
+      saveGame({ id, savedAt: Date.now(), white, black, result, date, strength, side: side ?? known?.entry.side }, { pgn: game.pgn, lines: known?.review.lines })
+    }
+    setVersion((v) => v + 1)
+    open(`#/game/${id}`)
+  }
+
+  const openEditor = (input: Omit<EditorInput, 'key'>) => {
+    setEditor((e) => ({ ...input, key: e.key + 1 }))
+    open('#/editor')
+  }
+
+  const handleImage = useCallback(async (image: Blob) => {
+    const id = ++latest.current
+    setImageError(null)
+    setStage('image')
+    try {
+      const recognition = await recognizeImage(image, (s) => id === latest.current && setStage(s))
+      if (id !== latest.current) return
+      setEditor((e) => ({ recognition, key: e.key + 1 }))
+      open('#/editor')
+    } catch (e) {
+      if (id === latest.current) setImageError(e)
+    } finally {
+      if (id === latest.current) setStage(null)
+    }
+  }, [])
+
+  // Скриншот можно вставить или бросить на любой экран.
+  useEffect(() => {
+    const pick = (items: Iterable<File>) => [...items].find((f) => f.type.startsWith('image/'))
+    const onPaste = (e: ClipboardEvent) => {
+      const image = pick(e.clipboardData?.files ?? [])
+      if (!image) return
+      e.preventDefault()
+      void handleImage(image)
+    }
+    const onDragOver = (e: DragEvent) => {
+      if (e.dataTransfer?.types.includes('Files')) e.preventDefault()
+    }
+    const onDrop = (e: DragEvent) => {
+      if (!e.dataTransfer?.files.length) return
+      e.preventDefault()
+      const image = pick(e.dataTransfer.files)
+      if (image) void handleImage(image)
+    }
+    document.addEventListener('paste', onPaste)
+    window.addEventListener('dragover', onDragOver)
+    window.addEventListener('drop', onDrop)
+    return () => {
+      document.removeEventListener('paste', onPaste)
+      window.removeEventListener('dragover', onDragOver)
+      window.removeEventListener('drop', onDrop)
+    }
+  }, [handleImage])
+
+  const imageStatus = stage && (stage === 'model' ? t.source.loadingModel : t.source.recognizing)
+  const imageErrorText = imageError === null ? null : errorText(imageError)
+
+  const missing = (text: string) => (
+    <main className="missing">
+      <p>{text}</p>
+      <a className="button primary" href="#/">{t.review.goHome}</a>
+    </main>
+  )
+
+  const screen = () => {
+    switch (route.view) {
+      case 'home':
+        return (
+          <Home book={book} onOpen={open} onGame={(pgn, side) => startGame(pgn, side)}
+            onPosition={(fen) => open(`#/position/${encodeURIComponent(fen)}/${fen.split(' ')[1]}`)}
+            onImage={handleImage} onSetUp={() => openEditor({})} imageStatus={imageStatus} imageError={imageErrorText} />
+        )
+      case 'game':
+        return <SavedGameView key={`${hash} ${version}`} id={route.id} book={book} missing={() => missing(t.review.gameNotFound)}
+          onDeeper={(pgn, side) => startGame(pgn, side, 'deep')} />
+      case 'position':
+        try {
+          new Chess(route.fen)
+        } catch {
+          return missing(t.position.badFen)
+        }
+        return <PositionView key={hash} fen={route.fen} side={route.side} book={book} onEdit={() => openEditor({ fen: route.fen, side: route.side })} />
+      case 'editor':
+        return <EditorView key={editor.key} input={editor} onAnalyze={(fen, side) => open(`#/position/${encodeURIComponent(fen)}/${side}`)} />
+    }
+  }
+
+  return (
+    <>
+      <header className="top">
+        <a className="logo" href="#/">Blunderlab</a>
+        {route.view !== 'home' && (
+          <a className="button new-review" href="#/" aria-label={t.nav.new}><Icon name="plus" size={18} /><span>{t.nav.new}</span></a>
+        )}
+        <nav>
+          <Segmented<Lang> label={t.nav.language} value={lang} onChange={setLang} options={[{ value: 'ru', label: 'RU', hint: 'Русский' }, { value: 'en', label: 'EN', hint: 'English' }]} />
+          <button className="icon-button" onClick={toggleTheme} aria-label={theme === 'dark' ? t.nav.toLight : t.nav.toDark} title={theme === 'dark' ? t.nav.toLight : t.nav.toDark}>
+            <Icon name={theme === 'dark' ? 'sun' : 'moon'} />
+          </button>
+        </nav>
+      </header>
+      {screen()}
+      {route.view === 'home' && (
+        <footer className="bottom">{t.footer} <a href="https://github.com/flew96/Blunderlab" target="_blank" rel="noreferrer">{t.sourceCode}</a></footer>
+      )}
+      {route.view !== 'home' && (imageStatus || imageErrorText) && <div className="toast" role="status">{imageStatus ?? imageErrorText}</div>}
+    </>
+  )
+}
+
+function SavedGameView({ id, book, missing, onDeeper }: {
+  id: string
+  book: OpeningBook
+  missing: () => ReactNode
+  onDeeper: (pgn: string, side?: Color) => void
+}) {
+  const [saved] = useState(() => getGame(id))
+  const [game] = useState(() => (saved ? parseGame(saved.review.pgn) : null))
+  if (!saved || !game) return missing()
+  const { entry, review } = saved
+  return (
+    <GameView game={game} evals={review.evals} book={book} strength={entry.strength} side={entry.side} onCancel={() => open('#/')}
+      onDone={(evals, report) => saveGame({
+        ...entry, savedAt: Date.now(), accuracy: { w: report.white.accuracy, b: report.black.accuracy }, moment: keyMoment(game, report, entry.side),
+      }, { pgn: review.pgn, evals, lines: getGame(id)?.review.lines })}
+      lines={review.lines} onLines={(lines) => setLines(id, lines)}
+      onDeeper={() => onDeeper(review.pgn, entry.side)} />
+  )
+}
