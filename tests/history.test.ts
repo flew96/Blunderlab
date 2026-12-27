@@ -164,10 +164,19 @@ describe('партии с Lichess', () => {
   it('отвязанный посреди загрузки ник не оставляет партий в браузере', async () => {
     const { loadHistory, getHistory, setProfile } = await reload()
     setProfile('lichess', 'me')
-    serve(count(300))
+    const calls = serve(count(300))
+    // Вторая страница ждёт, пока ник не отвяжут, иначе на быстрой машине загрузка успевает закончиться.
+    const answer = fetch
+    let unlinked = () => {}
+    const pause = new Promise<void>((resolve) => { unlinked = resolve })
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (calls.length === 1) await pause
+      return answer(url)
+    })
     const loading = loadHistory('lichess', 'me', 200, book)
     await vi.waitFor(() => expect(disk.get('lichess me')?.games.size).toBe(100))
     setProfile('lichess', null)
+    unlinked()
     await loading
     expect(disk.size).toBe(0)
     expect(getHistory('lichess', 'me').games).toEqual([])
