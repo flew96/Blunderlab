@@ -199,7 +199,7 @@ export function App() {
       </header>
       {screen()}
       {route.view === 'home' && (
-        <footer className="bottom">{t.footer} <a href="https://github.com/flew96/Blunderlab" target="_blank" rel="noreferrer">{t.sourceCode}</a> <a href="#/privacy">{t.privacy.title}</a></footer>
+        <footer className="bottom">{t.footer} <a href="https://github.com/flew96/Blunderlab" target="_blank" rel="noreferrer">{t.sourceCode}</a> <a href="#/privacy">{t.privacy.title}</a><p>prod by <a href="https://flew96.com/" target="_blank" rel="noreferrer">flew96</a></p></footer>
       )}
       {route.view !== 'home' && (imageStatus || imageErrorText) && <div className="toast" role="status">{imageStatus ?? imageErrorText}</div>}
     </>
