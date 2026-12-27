@@ -10,11 +10,15 @@ export interface Transport {
 export interface Limits {
   depth: number
   lines: number
+  /** Предел на одну позицию в просмотренных движком позициях: не зависит от скорости устройства */
+  nodes?: number
   /** Предел на одну позицию, мс */
   time?: number
 }
 
 export interface SearchOptions {
+  /** Забыть прошлые поиски: ответ зависит только от позиции, а не от того, что движок считал раньше */
+  fresh?: boolean
   signal?: AbortSignal
   onUpdate?: (e: PositionEval) => void
 }
@@ -78,13 +82,13 @@ export class Engine {
 
   /** Отменённый поиск освобождает очередь сразу: не начинается, а если уже идёт, прерывается. */
   search(fen: string, limits: Limits, options: SearchOptions = {}): Promise<PositionEval> {
-    const { signal, onUpdate } = options
+    const { signal } = options
     const run = this.queue.then(async () => {
       signal?.throwIfAborted()
       const stop = () => this.stop()
       signal?.addEventListener('abort', stop)
       try {
-        return await this.run(fen, limits, onUpdate)
+        return await this.run(fen, limits, options)
       } finally {
         signal?.removeEventListener('abort', stop)
       }
@@ -93,7 +97,7 @@ export class Engine {
     return run
   }
 
-  private async run(fen: string, limits: Limits, onUpdate?: (e: PositionEval) => void): Promise<PositionEval> {
+  private async run(fen: string, limits: Limits, { fresh, onUpdate }: SearchOptions): Promise<PositionEval> {
     if (this.closed) throw new EngineClosed('Движок остановлен')
     if (limits.lines !== this.lines) {
       this.transport.send(`setoption name MultiPV value ${limits.lines}`)
@@ -119,8 +123,9 @@ export class Engine {
     }
     this.searching = true
     const finished = this.expect((l) => l.startsWith('bestmove'))
+    if (fresh) this.transport.send('ucinewgame')
     this.transport.send(`position fen ${fen}`)
-    this.transport.send(`go depth ${limits.depth}${limits.time ? ` movetime ${limits.time}` : ''}`)
+    this.transport.send(`go depth ${limits.depth}${limits.nodes ? ` nodes ${limits.nodes}` : ''}${limits.time ? ` movetime ${limits.time}` : ''}`)
     try {
       await finished
     } finally {

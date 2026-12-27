@@ -4,9 +4,11 @@ import type { Engine, Limits } from './uci.ts'
 
 export type Strength = 'normal' | 'deep'
 
+// Повторный разбор должен давать те же оценки, поэтому работу ограничивают nodes.
+// Время только страхует: на очень слабом устройстве партия иначе считалась бы слишком долго.
 export const STRENGTHS: Record<Strength, Limits> = {
-  normal: { depth: 18, lines: 2, time: 5000 },
-  deep: { depth: 22, lines: 2, time: 20000 },
+  normal: { depth: 18, lines: 2, nodes: 1_500_000, time: 15_000 },
+  deep: { depth: 22, lines: 2, nodes: 6_000_000, time: 45_000 },
 }
 
 const PV_LIMIT = 10
@@ -36,7 +38,7 @@ export async function analyzeGame(game: Game, options: AnalyzeOptions): Promise<
       const engine = options.createEngine()
       engines.push(engine)
       for (let i = todo.shift(); i !== undefined; i = todo.shift()) {
-        const result = await engine.search(fens[i], options.limits)
+        const result = await engine.search(fens[i], options.limits, { fresh: true })
         evals[i] = {
           depth: result.depth,
           lines: result.lines.map((l) => ({ score: l.score, pv: l.pv.slice(0, PV_LIMIT) })),
