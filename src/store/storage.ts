@@ -1,4 +1,4 @@
-const PREFIX = 'blunderlab.'
+export const PREFIX = 'blunderlab.'
 
 export function read<T>(key: string): T | null {
   try {

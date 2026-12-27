@@ -1,5 +1,6 @@
-import { use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { use, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Chess } from 'chess.js'
+import { openFromAccount, useAccount } from './account/account.ts'
 import { keyMoment } from './chess/moment.ts'
 import { parseGame } from './chess/pgn.ts'
 import type { Color, OpeningBook } from './chess/types.ts'
@@ -7,11 +8,14 @@ import type { Strength } from './engine/analyze.ts'
 import { useI18n, type Lang } from './i18n/context.ts'
 import { getGame, gameId, saveGame, setLines } from './store/library.ts'
 import { read, write } from './store/storage.ts'
+import { isStale } from './store/sync.ts'
+import { AccountView } from './ui/AccountView.tsx'
 import { EditorView, type EditorInput } from './ui/EditorView.tsx'
 import { GameView } from './ui/GameView.tsx'
 import { Home } from './ui/Home.tsx'
 import { Icon } from './ui/Icon.tsx'
 import { PositionView } from './ui/PositionView.tsx'
+import { Privacy } from './ui/Privacy.tsx'
 import { Segmented } from './ui/Segmented.tsx'
 import { useErrorText } from './ui/useErrorText.ts'
 import { recognizeImage } from './vision/recognize.ts'
@@ -23,12 +27,14 @@ type Route =
   | { view: 'game'; id: string }
   | { view: 'position'; fen: string; side: Color }
   | { view: 'editor' }
+  | { view: 'account' }
+  | { view: 'privacy' }
 
 function parseRoute(hash: string): Route {
   const [, view, value, extra] = hash.split('/')
   if (view === 'game' && value) return { view, id: value }
   if (view === 'position' && value) return { view, fen: decodeURIComponent(value), side: extra === 'b' ? 'b' : 'w' }
-  if (view === 'editor') return { view }
+  if (view === 'editor' || view === 'account' || view === 'privacy') return { view }
   return { view: 'home' }
 }
 
@@ -36,16 +42,15 @@ const open = (hash: string) => {
   location.hash = hash
 }
 
+function onHash(changed: () => void) {
+  window.addEventListener('hashchange', changed)
+  return () => window.removeEventListener('hashchange', changed)
+}
+
 function useRoute(): [string, Route] {
-  const [hash, setHash] = useState(location.hash)
-  useEffect(() => {
-    const onChange = () => {
-      setHash(location.hash)
-      window.scrollTo(0, 0)
-    }
-    window.addEventListener('hashchange', onChange)
-    return () => window.removeEventListener('hashchange', onChange)
-  }, [])
+  const hash = useSyncExternalStore(onHash, () => location.hash)
+  // Фигурные скобки нужны: в новых браузерах scrollTo возвращает promise, и React принял бы его за функцию очистки.
+  useEffect(() => { window.scrollTo(0, 0) }, [hash])
   return [hash, useMemo(() => parseRoute(hash), [hash])]
 }
 
@@ -65,6 +70,7 @@ export function App() {
   const { t, lang, setLang } = useI18n()
   const errorText = useErrorText()
   const book = use(bookPromise)
+  const account = useAccount()
   const [hash, route] = useRoute()
   const [theme, toggleTheme] = useTheme()
   const [editor, setEditor] = useState<EditorInput>({ key: 0 })
@@ -77,7 +83,9 @@ export function App() {
     const game = parseGame(pgn)
     const id = gameId(game.pgn)
     const known = getGame(id)
-    if (!known?.review.evals || (strength === 'deep' && known.entry.strength !== 'deep')) {
+    // Партия уже разобрана на другом устройстве: возьмём разбор из аккаунта.
+    const inAccount = strength === 'normal' && isStale(id)
+    if ((!known?.review.evals && !inAccount) || (strength === 'deep' && known?.entry.strength !== 'deep')) {
       const { white, black, result, date } = game
       saveGame({ id, savedAt: Date.now(), white, black, result, date, strength, side: side ?? known?.entry.side }, { pgn: game.pgn, lines: known?.review.lines })
     }
@@ -153,7 +161,7 @@ export function App() {
             onImage={handleImage} onSetUp={() => openEditor({})} imageStatus={imageStatus} imageError={imageErrorText} />
         )
       case 'game':
-        return <SavedGameView key={`${hash} ${version}`} id={route.id} book={book} missing={() => missing(t.review.gameNotFound)}
+        return <SavedGameView key={`${hash} ${version}`} id={route.id} book={book} missing={missing}
           onDeeper={(pgn, side) => startGame(pgn, side, 'deep')} />
       case 'position':
         try {
@@ -162,6 +170,10 @@ export function App() {
           return missing(t.position.badFen)
         }
         return <PositionView key={hash} fen={route.fen} side={route.side} book={book} onEdit={() => openEditor({ fen: route.fen, side: route.side })} />
+      case 'account':
+        return <AccountView />
+      case 'privacy':
+        return <Privacy />
       case 'editor':
         return <EditorView key={editor.key} input={editor} onAnalyze={(fen, side) => open(`#/position/${encodeURIComponent(fen)}/${side}`)} />
     }
@@ -171,7 +183,7 @@ export function App() {
     <>
       <header className="top">
         <a className="logo" href="#/">Blunderlab</a>
-        {route.view !== 'home' && (
+        {route.view !== 'home' && route.view !== 'account' && route.view !== 'privacy' && (
           <a className="button new-review" href="#/" aria-label={t.nav.new}><Icon name="plus" size={18} /><span>{t.nav.new}</span></a>
         )}
         <nav>
@@ -179,11 +191,15 @@ export function App() {
           <button className="icon-button" onClick={toggleTheme} aria-label={theme === 'dark' ? t.nav.toLight : t.nav.toDark} title={theme === 'dark' ? t.nav.toLight : t.nav.toDark}>
             <Icon name={theme === 'dark' ? 'sun' : 'moon'} />
           </button>
+          <a className={account.status === 'in' ? 'icon-button' : 'sign-in'} href="#/account" title={account.email}
+            aria-label={account.status === 'in' ? t.account.title : t.account.doSignIn} aria-current={route.view === 'account' ? 'page' : undefined}>
+            <Icon name="user" />{account.status !== 'in' && <span>{t.account.doSignIn}</span>}
+          </a>
         </nav>
       </header>
       {screen()}
       {route.view === 'home' && (
-        <footer className="bottom">{t.footer} <a href="https://github.com/flew96/Blunderlab" target="_blank" rel="noreferrer">{t.sourceCode}</a></footer>
+        <footer className="bottom">{t.footer} <a href="https://github.com/flew96/Blunderlab" target="_blank" rel="noreferrer">{t.sourceCode}</a> <a href="#/privacy">{t.privacy.title}</a></footer>
       )}
       {route.view !== 'home' && (imageStatus || imageErrorText) && <div className="toast" role="status">{imageStatus ?? imageErrorText}</div>}
     </>
@@ -193,12 +209,29 @@ export function App() {
 function SavedGameView({ id, book, missing, onDeeper }: {
   id: string
   book: OpeningBook
-  missing: () => ReactNode
+  missing: (text: string) => ReactNode
   onDeeper: (pgn: string, side?: Color) => void
 }) {
-  const [saved] = useState(() => getGame(id))
-  const [game] = useState(() => (saved ? parseGame(saved.review.pgn) : null))
-  if (!saved || !game) return missing()
+  const { t } = useI18n()
+  const { status } = useAccount()
+  const [saved, setSaved] = useState(() => (isStale(id) ? null : getGame(id)))
+  const [searched, setSearched] = useState(false)
+  const game = useMemo(() => (saved ? parseGame(saved.review.pgn) : null), [saved])
+
+  // В браузере разбора нет или он устарел: берём из аккаунта, а без интернета показываем то, что есть.
+  const waiting = !saved && !searched && status !== 'loading'
+  useEffect(() => {
+    if (!waiting) return
+    let left = false
+    void (status === 'in' ? openFromAccount(id).catch(() => null) : Promise.resolve(null)).then((found) => {
+      if (left) return
+      setSaved(found ?? getGame(id))
+      setSearched(true)
+    })
+    return () => { left = true }
+  }, [id, status, waiting])
+
+  if (!saved || !game) return searched ? missing(status === 'in' ? t.account.gameFailed : t.review.gameNotFound) : <main className="missing"><p className="muted">{t.account.loadingGame}</p></main>
   const { entry, review } = saved
   return (
     <GameView game={game} evals={review.evals} book={book} strength={entry.strength} side={entry.side} onCancel={() => open('#/')}

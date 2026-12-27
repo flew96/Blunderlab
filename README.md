@@ -2,7 +2,7 @@
 
 **Сайт: https://blunderlab.flew96.com/**
 
-Бесплатный разбор шахматных партий прямо в браузере. Сервера нет: Stockfish 19 и нейросеть работают на компьютере пользователя, поэтому нет ни подписки, ни лимита партий.
+Бесплатный разбор шахматных партий прямо в браузере. Stockfish 19 и нейросеть работают на компьютере пользователя, поэтому нет ни подписки, ни лимита партий.
 
 Free chess game review that runs entirely in the browser. Interface in Russian and English.
 
@@ -15,20 +15,31 @@ Free chess game review that runs entirely in the browser. Interface in Russian a
 - **Свои варианты**: перетащите фигуру в любой момент партии, даже пока идёт анализ. Движок оценит каждый ваш ход, а варианты сохранятся вместе с партией.
 - **Работа над ошибками**: сайт показывает позиции, где вы ошиблись, и просит найти ход лучше.
 
-Разборы хранятся в `localStorage` браузера.
+- **Аккаунт**: по желанию, вход по почте и паролю. С ним партии и варианты есть на всех устройствах.
+
+Без аккаунта разборы хранятся только в `localStorage` браузера.
 
 ## Запуск
 
 ```bash
 npm install
 npm run dev      # http://localhost:5173
-npm test         # тесты шахматной логики
+npm test         # тесты шахматной логики и синхронизации
 npm run build    # готовый сайт в dist/
 ```
 
 `dist/` — обычные статические файлы. Их можно выложить на GitHub Pages, Cloudflare Pages, Netlify или любой хостинг, в корень домена или в подпапку. Специальные заголовки не нужны.
 
 Сайт обновляется сам: при каждом push в `main` GitHub Actions прогоняет тесты, собирает проект и публикует его на GitHub Pages.
+
+## Аккаунты
+
+Аккаунты и партии хранит [Supabase](https://supabase.com), письма отправляет [Resend](https://resend.com). Чтобы поднять свою копию:
+
+1. Создайте проект Supabase и выполните `supabase/schema.sql` в SQL Editor.
+2. В Authentication → URL Configuration укажите адрес сайта в Site URL и Redirect URLs.
+3. Подключите свою почту (SMTP) и вставьте письма из `supabase/templates` в Authentication → Email.
+4. Впишите адрес проекта и publishable key в `src/account/client.ts`. Этот ключ публичный: каждый пользователь видит только свои партии благодаря правилам RLS из `schema.sql`. Ключ `sb_secret_…` в код добавлять нельзя.
 
 ## Как считается
 
@@ -46,6 +57,8 @@ npm run build    # готовый сайт в dist/
 | `src/engine` | протокол UCI, пул воркеров Stockfish, анализ партии |
 | `src/vision` | распознавание скриншота |
 | `src/sources` | API Chess.com и Lichess |
+| `src/account` | вход и связь с Supabase, загружается только при входе |
+| `src/store` | партии в браузере и их синхронизация |
 | `src/i18n` | русский и английский |
 | `src/ui` | экраны и компоненты |
 
@@ -63,4 +76,5 @@ npm run build    # готовый сайт в dist/
 - фигуры cburnett, Colin M.L. Burnett, GPLv2+
 - [chess-openings](https://github.com/lichess-org/chess-openings), CC0
 - [chess.js](https://github.com/jhlywa/chess.js), BSD-2-Clause; [ONNX Runtime Web](https://github.com/microsoft/onnxruntime), MIT
+- [supabase-js](https://github.com/supabase/supabase-js), MIT
 - шрифт Onest, OFL

@@ -2,7 +2,8 @@ import type { Moment } from '../chess/moment.ts'
 import type { Color, PositionEval } from '../chess/types.ts'
 import type { Strength } from '../engine/analyze.ts'
 import type { Variation } from '../ui/variation.ts'
-import { read, remove, write } from './storage.ts'
+import { PREFIX, read, remove, write } from './storage.ts'
+import { changeSync, clearSync, markGone, syncState, touch } from './syncState.ts'
 
 /** Строка в списке «Мои партии». Сами оценки лежат отдельно, чтобы список открывался быстро. */
 export interface SavedGame {
@@ -28,8 +29,14 @@ export interface StoredReview {
   lines?: Variation[]
 }
 
+export interface FullGame {
+  entry: SavedGame
+  review: StoredReview
+}
+
 const INDEX = 'games'
-const LIMIT = 200
+/** В аккаунте помещается больше: старые разборы уходят из браузера, но остаются в списке. */
+const LIMIT = { local: 200, account: 500 }
 const reviewKey = (id: string) => `game.${id}`
 
 /** cyrb53: одна и та же партия всегда получает один и тот же адрес. */
@@ -46,12 +53,36 @@ export function gameId(pgn: string): string {
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36)
 }
 
-export const listGames = () => read<SavedGame[]>(INDEX) ?? []
+const listeners = new Set<() => void>()
+let index: SavedGame[] | null = null
 
 /** Копия на время сеанса: разбор откроется, даже если браузер запретил хранилище. */
-const session = new Map<string, { entry: SavedGame; review: StoredReview }>()
+const session = new Map<string, FullGame>()
 
-export function getGame(id: string): { entry: SavedGame; review: StoredReview } | null {
+export const listGames = () => (index ??= read<SavedGame[]>(INDEX) ?? [])
+
+export function subscribeGames(listener: () => void) {
+  listeners.add(listener)
+  return () => void listeners.delete(listener)
+}
+
+export function setIndex(games: SavedGame[]) {
+  index = games
+  write(INDEX, games)
+  listeners.forEach((f) => f())
+}
+
+// Партию могли изменить в соседней вкладке.
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key?.startsWith(PREFIX + 'game.')) session.delete(e.key.slice(PREFIX.length + 5))
+    if (e.key !== null && e.key !== PREFIX + INDEX) return
+    index = null
+    listeners.forEach((f) => f())
+  })
+}
+
+export function getGame(id: string): FullGame | null {
   const cached = session.get(id)
   if (cached) return cached
   const entry = listGames().find((g) => g.id === id)
@@ -59,18 +90,40 @@ export function getGame(id: string): { entry: SavedGame; review: StoredReview } 
   return entry && review ? { entry, review } : null
 }
 
-export function saveGame(entry: SavedGame, review: StoredReview) {
-  session.set(entry.id, { entry, review })
-  let games = [entry, ...listGames().filter((g) => g.id !== entry.id)]
-  for (const old of games.slice(LIMIT)) remove(reviewKey(old.id))
-  games = games.slice(0, LIMIT)
-  // Место кончилось: освобождаем его за счёт самых старых разборов.
-  while (!write(reviewKey(entry.id), review) && games.length > 1) remove(reviewKey(games.pop()!.id))
-  write(INDEX, games)
+/** Убирает разбор из браузера. Строка в списке остаётся. */
+export function dropReview(id: string) {
+  session.delete(id)
+  remove(reviewKey(id))
 }
 
+/** Кладёт партию в браузер, ничего не помечая для отправки. */
+export function keepGame({ entry, review }: FullGame) {
+  session.set(entry.id, { entry, review })
+  const { owner, revs, have, dirty } = syncState()
+  const games = [entry, ...listGames().filter((g) => g.id !== entry.id)].sort((a, b) => b.savedAt - a.savedAt)
+  const kept = games.slice(0, owner ? LIMIT.account : LIMIT.local)
+  for (const old of games.slice(kept.length)) dropReview(old.id)
+  // Место кончилось: освобождаем его за счёт самых старых разборов.
+  const older = kept.filter((g) => g.id !== entry.id && (!owner || (have[g.id] && have[g.id] === revs[g.id] && !dirty[g.id])))
+  const freed: string[] = []
+  while (!write(reviewKey(entry.id), review) && older.length) {
+    const { id } = older.pop()!
+    if (read(reviewKey(id)) === null) continue
+    dropReview(id)
+    freed.push(id)
+  }
+  if (owner && freed.length) changeSync((s) => freed.forEach((id) => delete s.have[id]))
+  setIndex(owner ? kept : kept.filter((g) => !freed.includes(g.id)))
+}
+
+export function saveGame(entry: SavedGame, review: StoredReview) {
+  keepGame({ entry, review })
+  touch(entry.id)
+}
+
+/** Мини-доска вычисляется из разбора, поэтому отправлять её отдельно незачем. */
 export function setMoment(id: string, moment: Moment) {
-  write(INDEX, listGames().map((g) => (g.id === id ? { ...g, moment } : g)))
+  setIndex(listGames().map((g) => (g.id === id ? { ...g, moment } : g)))
 }
 
 export function setLines(id: string, lines: Variation[]) {
@@ -79,10 +132,19 @@ export function setLines(id: string, lines: Variation[]) {
   const review = { ...known.review, lines }
   session.set(id, { ...known, review })
   write(reviewKey(id), review)
+  touch(id)
 }
 
 export function deleteGame(id: string) {
-  session.delete(id)
-  remove(reviewKey(id))
-  write(INDEX, listGames().filter((g) => g.id !== id))
+  dropReview(id)
+  setIndex(listGames().filter((g) => g.id !== id))
+  markGone(id)
+}
+
+/** Выход из аккаунта: в браузере не остаётся ничего из его партий. */
+export function clearGames(keep: (id: string) => boolean = () => false) {
+  const games = listGames()
+  for (const { id } of games) if (!keep(id)) dropReview(id)
+  clearSync()
+  setIndex(games.filter((g) => keep(g.id)))
 }

@@ -1,0 +1,14 @@
+<div style="max-width:440px;margin:0 auto;padding:32px 24px;font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif;font-size:15px;line-height:24px;color:#1b1b1d">
+<p style="margin:0 0 32px;font-size:17px;font-weight:600">Blunderlab</p>
+{{ if eq .Data.lang "en" }}
+<h1 style="margin:0 0 12px;font-size:24px;line-height:32px;font-weight:600">New password</h1>
+<p style="margin:0 0 24px">Someone asked to change the Blunderlab password for {{ .Email }}. If it was you, press the button.</p>
+<p style="margin:0 0 24px"><a href="{{ .SiteURL }}?token_hash={{ .TokenHash }}&type=recovery" style="display:inline-block;padding:12px 24px;border-radius:8px;background:#2f7d5b;color:#ffffff;font-weight:500;text-decoration:none">Set a new password</a></p>
+<p style="margin:0;color:#6b6b70;font-size:13px;line-height:20px">If this was not you, do nothing: your password stays the same.</p>
+{{ else }}
+<h1 style="margin:0 0 12px;font-size:24px;line-height:32px;font-weight:600">Новый пароль</h1>
+<p style="margin:0 0 24px">Кто-то попросил сменить пароль для {{ .Email }} в Blunderlab. Если это вы, нажмите на кнопку.</p>
+<p style="margin:0 0 24px"><a href="{{ .SiteURL }}?token_hash={{ .TokenHash }}&type=recovery" style="display:inline-block;padding:12px 24px;border-radius:8px;background:#2f7d5b;color:#ffffff;font-weight:500;text-decoration:none">Задать новый пароль</a></p>
+<p style="margin:0;color:#6b6b70;font-size:13px;line-height:20px">Если это были не вы, ничего не делайте: пароль останется прежним.</p>
+{{ end }}
+</div>

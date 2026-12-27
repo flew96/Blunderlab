@@ -1,11 +1,12 @@
-import { useEffect, useState, type ComponentProps } from 'react'
+import { useEffect, useState, useSyncExternalStore, type ComponentProps } from 'react'
 import { DEFAULT_POSITION } from 'chess.js'
+import { useAccount } from '../account/account.ts'
 import { keyMoment } from '../chess/moment.ts'
 import { parseGame } from '../chess/pgn.ts'
 import { buildReport } from '../chess/report.ts'
 import type { OpeningBook } from '../chess/types.ts'
 import { useI18n } from '../i18n/context.ts'
-import { deleteGame, getGame, listGames, setMoment } from '../store/library.ts'
+import { deleteGame, getGame, listGames, setMoment, subscribeGames } from '../store/library.ts'
 import { moveLabel, pgnDate } from './format.ts'
 import { Icon } from './Icon.tsx'
 import { Import } from './Import.tsx'
@@ -20,7 +21,8 @@ const PAGE = 6
 
 export function Home({ book, onOpen, ...source }: Props) {
   const { t } = useI18n()
-  const [saved, setSaved] = useState(listGames)
+  const saved = useSyncExternalStore(subscribeGames, listGames)
+  const { status } = useAccount()
   const [limit, setLimit] = useState(PAGE)
 
   // Разборы, сохранённые раньше, ещё не знают своей ключевой позиции.
@@ -34,7 +36,6 @@ export function Home({ book, onOpen, ...source }: Props) {
         const game = parseGame(review.pgn)
         setMoment(id, keyMoment(game, buildReport(game, review.evals, book), side))
       }
-      setSaved(listGames())
     })
     return () => clearTimeout(timer)
   }, [book])
@@ -49,6 +50,7 @@ export function Home({ book, onOpen, ...source }: Props) {
       {saved.length > 0 && (
         <section id="games">
           <h2>{t.home.saved}</h2>
+          {status === 'out' && <p className="sync-hint">{t.account.hint} <a href="#/account">{t.account.hintLink}</a></p>}
           <ul className="reviews">
             {saved.slice(0, limit).map((g) => (
               <li key={g.id}>
@@ -70,7 +72,7 @@ export function Home({ book, onOpen, ...source }: Props) {
                   </span>
                 </button>
                 <button className="icon-button" aria-label={`${t.home.remove}: ${g.white} – ${g.black}`} title={t.home.remove}
-                  onClick={() => { deleteGame(g.id); setSaved(listGames()) }}>
+                  onClick={() => deleteGame(g.id)}>
                   <Icon name="trash" />
                 </button>
               </li>
