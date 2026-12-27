@@ -3,9 +3,11 @@ import { Chess } from 'chess.js'
 import { ImportError, parseGame, splitPgn } from '../chess/pgn.ts'
 import type { Color } from '../chess/types.ts'
 import { useI18n } from '../i18n/context.ts'
-import { SITE_NAMES, fetchByLink, fetchGames, type GameSummary, type Page, type Site } from '../sources/sites.ts'
+import { SITES, SITE_NAMES, fetchByLink, fetchLatest, type GameSummary, type Page, type Site } from '../sources/sites.ts'
+import { listProfiles } from '../store/profiles.ts'
 import { read, write } from '../store/storage.ts'
 import { pgnDate, resultLabel } from './format.ts'
+import { GameRow } from './GameRow.tsx'
 import { Icon } from './Icon.tsx'
 import { Segmented } from './Segmented.tsx'
 import { useErrorText } from './useErrorText.ts'
@@ -20,7 +22,6 @@ interface Props {
   imageError: string | null
 }
 
-const SITES: Site[] = ['chesscom', 'lichess']
 const PASTE_KEY = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'
 
 /** Все способы видны сразу: ник сверху, остальные строками под ним. */
@@ -89,7 +90,7 @@ function useFileDrag(): boolean {
 function SiteGames({ site, onGame }: { site: Site; onGame: Props['onGame'] }) {
   const { t } = useI18n()
   const errorText = useErrorText()
-  const [user, setUser] = useState(() => read<string>(`user.${site}`) ?? '')
+  const [user, setUser] = useState(() => listProfiles()[site] ?? read<string>(`user.${site}`) ?? '')
   const [games, setGames] = useState<GameSummary[]>([])
   const [next, setNext] = useState<Page['next']>()
   const [busy, setBusy] = useState(() => user.trim() !== '')
@@ -116,7 +117,7 @@ function SiteGames({ site, onGame }: { site: Site; onGame: Props['onGame'] }) {
     const name = remembered.current
     if (!name) return
     let stale = false
-    fetchGames(site, name)
+    fetchLatest(site, name)
       .then((page) => {
         if (stale) return
         setGames(page.games)
@@ -135,7 +136,7 @@ function SiteGames({ site, onGame }: { site: Site; onGame: Props['onGame'] }) {
     write(`user.${site}`, name)
     setGames([])
     setNext(undefined)
-    void load(() => fetchGames(site, name), [])
+    void load(() => fetchLatest(site, name), [])
   }
 
   return (
@@ -148,21 +149,7 @@ function SiteGames({ site, onGame }: { site: Site; onGame: Props['onGame'] }) {
       {error !== null && <p className="error" role="alert">{errorText(error)}</p>}
       {games.length > 0 && (
         <ul className="game-list">
-          {games.map((g) => {
-            const won = g.result === '1/2-1/2' ? 'draw' : (g.result === '1-0') === (g.side === 'w') ? 'win' : 'loss'
-            return (
-              <li key={g.id}>
-                <button onClick={() => onGame(g.pgn, g.side)}>
-                  <span className={`outcome ${won}`}>{t.source[won]}</span>
-                  <span className="players">
-                    <span><i className="swatch w" />{g.white} <small>{g.whiteElo}</small></span>
-                    <span><i className="swatch b" />{g.black} <small>{g.blackElo}</small></span>
-                  </span>
-                  <span className="when">{t.speed[g.speed] ?? g.speed}<br />{new Date(g.playedAt).toLocaleDateString(t.locale, { day: 'numeric', month: 'short' })}</span>
-                </button>
-              </li>
-            )
-          })}
+          {games.map((g) => <GameRow key={g.id} game={g} onClick={() => onGame(g.pgn, g.side)} />)}
           {next && <li><button className="more" disabled={busy} onClick={() => load(next, games)}>{busy ? t.source.loading : t.source.more}</button></li>}
         </ul>
       )}

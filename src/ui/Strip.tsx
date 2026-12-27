@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { useMemo, useState, type PointerEvent } from 'react'
 import { GLYPHS } from '../chess/categories.ts'
 import { figurine } from '../chess/notation.ts'
 import { formatScore, winPercent } from '../chess/score.ts'
 import type { Category, Game, PositionEval, Report } from '../chess/types.ts'
 import { useI18n } from '../i18n/context.ts'
 import { moveLabel } from './format.ts'
+import { useWidth } from './useWidth.ts'
 
 interface Props {
   game: Game
@@ -23,15 +24,8 @@ const TIME = 22
 /** Оценка всей партии: светлое поле за белых, тёмное за чёрных. */
 export function Strip({ game, evals, report, ply, onSelect }: Props) {
   const { t } = useI18n()
-  const box = useRef<HTMLDivElement>(null)
-  const [width, setWidth] = useState(0)
+  const [box, width] = useWidth()
   const [hover, setHover] = useState<number | null>(null)
-
-  useEffect(() => {
-    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width))
-    observer.observe(box.current!)
-    return () => observer.disconnect()
-  }, [])
 
   const n = game.plies.length
   const pad = 12

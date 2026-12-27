@@ -1,10 +1,12 @@
 import { useEffect, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
 import {
-  changePassword, deleteAccount, dismissNotice, requestReset, resendConfirmation, signIn, signOut, signUp, syncNow, useAccount,
+  changePassword, deleteAccount, requestReset, resendConfirmation, signIn, signOut, signUp, syncNow, useAccount,
 } from '../account/account.ts'
 import { toProblem, type Problem } from '../account/errors.ts'
 import { useI18n } from '../i18n/context.ts'
 import { listGames, subscribeGames } from '../store/library.ts'
+import { listProfiles, subscribeProfiles } from '../store/profiles.ts'
+import { ProfileLinks } from './ProfileLinks.tsx'
 import { Segmented } from './Segmented.tsx'
 
 const MIN_PASSWORD = 8
@@ -42,23 +44,6 @@ function Field({ label, hint, ...input }: { label: string; hint?: string } & Rea
   )
 }
 
-export function AccountView() {
-  const { t } = useI18n()
-  const account = useAccount()
-  // Сообщение показываем, пока человек на этой странице.
-  useEffect(() => dismissNotice, [])
-
-  return (
-    <main className="account">
-      {account.notice && <p className={`notice ${account.notice === 'linkExpired' || account.notice === 'sessionEnded' ? 'warn' : ''}`} role="status">{t.account.notices[account.notice]}</p>}
-      {account.status === 'loading' ? <p className="muted">{t.account.checking}</p>
-        : account.status === 'out' ? <Entrance />
-        : account.recovery ? <Card title={t.account.newPassword}><PasswordForm /></Card>
-        : <Profile />}
-    </main>
-  )
-}
-
 function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
     <>
@@ -70,7 +55,7 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
 
 type Mode = 'in' | 'up' | 'forgot'
 
-function Entrance() {
+export function Entrance() {
   const { t, lang } = useI18n()
   const [mode, setMode] = useState<Mode>('in')
   const [email, setEmail] = useState('')
@@ -158,6 +143,12 @@ function Resend({ send }: { send: () => Promise<unknown> }) {
   )
 }
 
+/** Пришли по ссылке «забыли пароль». */
+export function NewPassword() {
+  const { t } = useI18n()
+  return <Card title={t.account.newPassword}><PasswordForm /></Card>
+}
+
 function PasswordForm({ onDone }: { onDone?: () => void }) {
   const { t } = useI18n()
   const account = useAccount()
@@ -186,24 +177,52 @@ function PasswordForm({ onDone }: { onDone?: () => void }) {
   )
 }
 
-function Profile() {
+/** Кто вы: почта, ники и управление аккаунтом. Без входа — только ники. */
+export function AccountCard() {
+  const { t } = useI18n()
+  const account = useAccount()
+  const linked = Object.keys(useSyncExternalStore(subscribeProfiles, listProfiles)).length > 0
+  return (
+    <section className="panel account-card">
+      {account.status === 'in' && <SyncStatus />}
+      <div className="account-section">
+        <h2>{t.profiles.title}</h2>
+        {!linked && <p className="muted">{t.profiles.why}</p>}
+        <ProfileLinks />
+      </div>
+      {account.status === 'in' ? <Manage /> : account.status === 'loading' ? <p className="muted">{t.account.checking}</p> : (
+        <>
+          <p className="muted">{t.account.local}</p>
+          <a className="button" href="#/account">{t.account.doSignIn}</a>
+        </>
+      )}
+    </section>
+  )
+}
+
+function SyncStatus() {
   const { t } = useI18n()
   const account = useAccount()
   const count = useSyncExternalStore(subscribeGames, listGames).length
+  return (
+    <div className="account-row">
+      <strong className="account-email">{account.email}</strong>
+      <p className={account.sync === 'failed' ? 'error' : 'muted'} role="status">
+        {account.sync === 'busy' ? t.account.syncing : account.sync === 'done' ? t.account.synced(count) : t.account.problems[account.syncProblem ?? 'server']}
+        {account.sync === 'failed' && <> <button className="link" onClick={() => void syncNow()}>{t.account.retry}</button></>}
+      </p>
+    </div>
+  )
+}
+
+function Manage() {
+  const { t } = useI18n()
   const [open, setOpen] = useState<'password' | 'delete' | null>(null)
   const leave = useAction()
   const removal = useAction()
 
   return (
-    <Card title={t.account.title}>
-      <div className="account-row">
-        <strong className="account-email">{account.email}</strong>
-        <p className={account.sync === 'failed' ? 'error' : 'muted'} role="status">
-          {account.sync === 'busy' ? t.account.syncing : account.sync === 'done' ? t.account.synced(count) : t.account.problems[account.syncProblem ?? 'server']}
-          {account.sync === 'failed' && <> <button className="link" onClick={() => void syncNow()}>{t.account.retry}</button></>}
-        </p>
-      </div>
-
+    <>
       {open === 'password' ? <PasswordForm onDone={() => setOpen(null)} /> : (
         <div className="row">
           <button className="button" onClick={() => setOpen('password')}>{t.account.change}</button>
@@ -228,6 +247,6 @@ function Profile() {
           </>
         ) : <button className="link" onClick={() => setOpen('delete')}>{t.account.delete}</button>}
       </div>
-    </Card>
+    </>
   )
 }

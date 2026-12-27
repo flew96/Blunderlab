@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FullGame, SavedGame, StoredReview } from '../src/store/library.ts'
+import type { Profiles, RemoteProfiles } from '../src/store/profiles.ts'
 import type { Remote, RemoteGame } from '../src/store/sync.ts'
 
 /** Аккаунт в памяти: то же поведение, что у таблицы в Supabase. */
@@ -35,6 +36,24 @@ class Cloud implements Remote {
   }
 }
 
+/** Метаданные пользователя: сервер меняет только переданные ключи, null удаляет ключ. */
+class CloudProfiles implements RemoteProfiles {
+  names: Profiles = {}
+  saves = 0
+  /** Что случится, пока запрос в пути */
+  meanwhile = () => {}
+  async load() {
+    this.meanwhile()
+    return { ...this.names }
+  }
+  async save(edits: Profiles) {
+    this.saves++
+    this.meanwhile()
+    this.names = Object.fromEntries(Object.entries({ ...this.names, ...edits }).filter(([, name]) => name))
+    return { ...this.names }
+  }
+}
+
 /** Отдельный браузер: своё хранилище и свои копии модулей. */
 async function device(quota = Infinity) {
   const data = new Map<string, string>()
@@ -51,6 +70,7 @@ async function device(quota = Infinity) {
   vi.resetModules()
   const library = await import('../src/store/library.ts')
   const sync = await import('../src/store/sync.ts')
+  const profiles = await import('../src/store/profiles.ts')
   const use = () => vi.stubGlobal('localStorage', storage)
   const wrap = <T extends object>(module: T): T => new Proxy(module, {
     get: (m, k) => {
@@ -58,7 +78,7 @@ async function device(quota = Infinity) {
       return typeof value === 'function' ? (...args: unknown[]) => { use(); return value(...args) } : value
     },
   })
-  return { data, ...wrap(library), ...Object.fromEntries(Object.keys(library).map((k) => [k, Reflect.get(wrap(library), k)])) as typeof library, ...Object.fromEntries(Object.keys(sync).map((k) => [k, Reflect.get(wrap(sync), k)])) as typeof sync }
+  return { data, ...wrap(library), ...Object.fromEntries(Object.keys(library).map((k) => [k, Reflect.get(wrap(library), k)])) as typeof library, ...Object.fromEntries(Object.keys(sync).map((k) => [k, Reflect.get(wrap(sync), k)])) as typeof sync, ...Object.fromEntries(Object.keys(profiles).map((k) => [k, Reflect.get(wrap(profiles), k)])) as typeof profiles }
 }
 
 let time = 0
@@ -202,5 +222,66 @@ describe('синхронизация с аккаунтом', () => {
     expect(a.getGame('5')).not.toBeNull()
     await a.syncGames(cloud)
     expect(cloud.rows.size).toBe(5)
+  })
+})
+
+describe('привязанные ники', () => {
+  let names: CloudProfiles
+  beforeEach(() => { names = new CloudProfiles() })
+
+  it('ник, привязанный до входа, попадает в аккаунт и на другое устройство', async () => {
+    const [a, b] = [await device(), await device()]
+    a.setProfile('lichess', 'me')
+    a.claim('me')
+    await a.syncProfiles(names)
+    b.claim('me')
+    await b.syncProfiles(names)
+    expect(b.listProfiles()).toEqual({ lichess: 'me' })
+    await a.syncProfiles(names)
+    expect(names.saves).toBe(1)
+  })
+  it('отвязка доходит до другого устройства и не возвращается', async () => {
+    const [a, b] = [await device(), await device()]
+    a.claim('me')
+    a.setProfile('lichess', 'me')
+    a.setProfile('chesscom', 'me2')
+    await a.syncProfiles(names)
+    b.claim('me')
+    await b.syncProfiles(names)
+    b.setProfile('lichess', null)
+    await b.syncProfiles(names)
+    await a.syncProfiles(names)
+    expect([a.listProfiles(), b.listProfiles()]).toEqual([{ chesscom: 'me2' }, { chesscom: 'me2' }])
+  })
+  it('передумать до входа — не повод отвязывать ник в аккаунте', async () => {
+    names.names = { lichess: 'me' }
+    const a = await device()
+    a.setProfile('lichess', 'typo')
+    a.setProfile('lichess', null)
+    a.claim('me')
+    await a.syncProfiles(names)
+    expect(a.listProfiles()).toEqual({ lichess: 'me' })
+  })
+  it('правка во время отправки не теряется', async () => {
+    const a = await device()
+    a.claim('me')
+    a.setProfile('lichess', 'first')
+    names.meanwhile = () => {
+      names.meanwhile = () => {}
+      a.setProfile('lichess', 'second')
+    }
+    await a.syncProfiles(names)
+    expect(a.listProfiles()).toEqual({ lichess: 'second' })
+    await a.syncProfiles(names)
+    expect(names.names).toEqual({ lichess: 'second' })
+  })
+  it('чужие ники не остаются после смены аккаунта', async () => {
+    const a = await device()
+    a.claim('me')
+    a.setProfile('lichess', 'me')
+    a.claim('other')
+    expect(a.listProfiles()).toEqual({})
+    await a.syncProfiles(names)
+    expect(names.names).toEqual({})
   })
 })

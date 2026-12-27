@@ -3,19 +3,22 @@ import { Chess } from 'chess.js'
 import { openFromAccount, useAccount } from './account/account.ts'
 import { keyMoment } from './chess/moment.ts'
 import { parseGame } from './chess/pgn.ts'
+import { gameStats } from './chess/stats.ts'
 import type { Color, OpeningBook } from './chess/types.ts'
 import type { Strength } from './engine/analyze.ts'
 import { useI18n, type Lang } from './i18n/context.ts'
 import { getGame, gameId, saveGame, setLines } from './store/library.ts'
+import { listProfiles } from './store/profiles.ts'
+import { ALL_GAMES, sideOf } from './store/stats.ts'
 import { read, write } from './store/storage.ts'
 import { isStale } from './store/sync.ts'
-import { AccountView } from './ui/AccountView.tsx'
 import { EditorView, type EditorInput } from './ui/EditorView.tsx'
 import { GameView } from './ui/GameView.tsx'
 import { Home } from './ui/Home.tsx'
 import { Icon } from './ui/Icon.tsx'
 import { PositionView } from './ui/PositionView.tsx'
 import { Privacy } from './ui/Privacy.tsx'
+import { ProfileView } from './ui/ProfileView.tsx'
 import { Segmented } from './ui/Segmented.tsx'
 import { useErrorText } from './ui/useErrorText.ts'
 import { recognizeImage } from './vision/recognize.ts'
@@ -28,13 +31,14 @@ type Route =
   | { view: 'position'; fen: string; side: Color }
   | { view: 'editor' }
   | { view: 'account' }
+  | { view: 'profile' }
   | { view: 'privacy' }
 
 function parseRoute(hash: string): Route {
   const [, view, value, extra] = hash.split('/')
   if (view === 'game' && value) return { view, id: value }
   if (view === 'position' && value) return { view, fen: decodeURIComponent(value), side: extra === 'b' ? 'b' : 'w' }
-  if (view === 'editor' || view === 'account' || view === 'privacy') return { view }
+  if (view === 'editor' || view === 'account' || view === 'profile' || view === 'privacy') return { view }
   return { view: 'home' }
 }
 
@@ -77,6 +81,9 @@ export function App() {
   const [stage, setStage] = useState<'model' | 'image' | null>(null)
   const [imageError, setImageError] = useState<unknown>(null)
   const [version, setVersion] = useState(0)
+  // Живут здесь, чтобы после просмотра партии вернуться к тому же списку и тем же цифрам.
+  const [search, setSearch] = useState('')
+  const [filter, setFilter] = useState(ALL_GAMES)
   const latest = useRef(0)
 
   const startGame = (pgn: string, side?: Color, strength: Strength = 'normal') => {
@@ -87,7 +94,7 @@ export function App() {
     const inAccount = strength === 'normal' && isStale(id)
     if ((!known?.review.evals && !inAccount) || (strength === 'deep' && known?.entry.strength !== 'deep')) {
       const { white, black, result, date } = game
-      saveGame({ id, savedAt: Date.now(), white, black, result, date, strength, side: side ?? known?.entry.side }, { pgn: game.pgn, lines: known?.review.lines })
+      saveGame({ id, savedAt: Date.now(), white, black, result, date, strength, side: side ?? known?.entry.side ?? sideOf(game, Object.values(listProfiles())) }, { pgn: game.pgn, lines: known?.review.lines })
     }
     setVersion((v) => v + 1)
     open(`#/game/${id}`)
@@ -156,7 +163,7 @@ export function App() {
     switch (route.view) {
       case 'home':
         return (
-          <Home book={book} onOpen={open} onGame={(pgn, side) => startGame(pgn, side)}
+          <Home book={book} onOpen={open} search={search} onSearch={setSearch} onGame={(pgn, side) => startGame(pgn, side)}
             onPosition={(fen) => open(`#/position/${encodeURIComponent(fen)}/${fen.split(' ')[1]}`)}
             onImage={handleImage} onSetUp={() => openEditor({})} imageStatus={imageStatus} imageError={imageErrorText} />
         )
@@ -171,7 +178,8 @@ export function App() {
         }
         return <PositionView key={hash} fen={route.fen} side={route.side} book={book} onEdit={() => openEditor({ fen: route.fen, side: route.side })} />
       case 'account':
-        return <AccountView />
+      case 'profile':
+        return <ProfileView book={book} onOpen={open} signIn={route.view === 'account'} filter={filter} onFilter={setFilter} />
       case 'privacy':
         return <Privacy />
       case 'editor':
@@ -183,7 +191,7 @@ export function App() {
     <>
       <header className="top">
         <a className="logo" href="#/">Blunderlab</a>
-        {route.view !== 'home' && route.view !== 'account' && route.view !== 'privacy' && (
+        {(route.view === 'game' || route.view === 'position' || route.view === 'editor') && (
           <a className="button new-review" href="#/" aria-label={t.nav.new}><Icon name="plus" size={18} /><span>{t.nav.new}</span></a>
         )}
         <nav>
@@ -191,9 +199,8 @@ export function App() {
           <button className="icon-button" onClick={toggleTheme} aria-label={theme === 'dark' ? t.nav.toLight : t.nav.toDark} title={theme === 'dark' ? t.nav.toLight : t.nav.toDark}>
             <Icon name={theme === 'dark' ? 'sun' : 'moon'} />
           </button>
-          <a className={account.status === 'in' ? 'icon-button' : 'sign-in'} href="#/account" title={account.email}
-            aria-label={account.status === 'in' ? t.account.title : t.account.doSignIn} aria-current={route.view === 'account' ? 'page' : undefined}>
-            <Icon name="user" />{account.status !== 'in' && <span>{t.account.doSignIn}</span>}
+          <a className="nav-link" href="#/profile" title={account.email} aria-label={t.nav.profile} aria-current={route.view === 'profile' || route.view === 'account' ? 'page' : undefined}>
+            <Icon name="user" /><span>{t.nav.profile}</span>
           </a>
         </nav>
       </header>
@@ -233,10 +240,11 @@ function SavedGameView({ id, book, missing, onDeeper }: {
 
   if (!saved || !game) return searched ? missing(status === 'in' ? t.account.gameFailed : t.review.gameNotFound) : <main className="missing"><p className="muted">{t.account.loadingGame}</p></main>
   const { entry, review } = saved
+  const side = entry.side ?? sideOf(entry, Object.values(listProfiles()))
   return (
-    <GameView game={game} evals={review.evals} book={book} strength={entry.strength} side={entry.side} onCancel={() => open('#/')}
+    <GameView game={game} evals={review.evals} book={book} strength={entry.strength} side={side} onCancel={() => open('#/')}
       onDone={(evals, report) => saveGame({
-        ...entry, savedAt: Date.now(), accuracy: { w: report.white.accuracy, b: report.black.accuracy }, moment: keyMoment(game, report, entry.side),
+        ...entry, savedAt: Date.now(), accuracy: { w: report.white.accuracy, b: report.black.accuracy }, moment: keyMoment(game, report, entry.side), stats: gameStats(report),
       }, { pgn: review.pgn, evals, lines: getGame(id)?.review.lines })}
       lines={review.lines} onLines={(lines) => setLines(id, lines)}
       onDeeper={() => onDeeper(review.pgn, entry.side)} />

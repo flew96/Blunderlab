@@ -1,4 +1,5 @@
 import type { Moment } from '../chess/moment.ts'
+import type { GameStats } from '../chess/stats.ts'
 import type { Color, PositionEval } from '../chess/types.ts'
 import type { Strength } from '../engine/analyze.ts'
 import type { Variation } from '../ui/variation.ts'
@@ -19,6 +20,7 @@ export interface SavedGame {
   accuracy?: { w: number; b: number }
   /** Позиция для мини-доски в списке */
   moment?: Moment
+  stats?: GameStats
 }
 
 export interface StoredReview {
@@ -121,9 +123,11 @@ export function saveGame(entry: SavedGame, review: StoredReview) {
   touch(entry.id)
 }
 
-/** Мини-доска вычисляется из разбора, поэтому отправлять её отдельно незачем. */
-export function setMoment(id: string, moment: Moment) {
-  setIndex(listGames().map((g) => (g.id === id ? { ...g, moment } : g)))
+/** Мини-доска и цифры для статистики вычисляются из разбора, поэтому отправлять их отдельно незачем. */
+export function setDetails(id: string, details: Pick<SavedGame, 'moment' | 'stats'>) {
+  const cached = session.get(id)
+  if (cached) session.set(id, { ...cached, entry: { ...cached.entry, ...details } })
+  setIndex(listGames().map((g) => (g.id === id ? { ...g, ...details } : g)))
 }
 
 export function setLines(id: string, lines: Variation[]) {

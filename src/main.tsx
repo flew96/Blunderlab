@@ -5,8 +5,10 @@ import './styles.css'
 import { startAccount } from './account/account.ts'
 import { App } from './App.tsx'
 import { I18nProvider } from './i18n/I18nProvider.tsx'
+import { startPress } from './ui/press.ts'
 
 startAccount()
+startPress()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

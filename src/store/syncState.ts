@@ -36,6 +36,7 @@ export function forget(s: SyncState, id: string) {
 
 let onEdit = () => {}
 export const whenEdited = (run: () => void) => { onEdit = run }
+export const edited = () => onEdit()
 
 /** Партию изменили в этом браузере. */
 export function touch(id: string) {

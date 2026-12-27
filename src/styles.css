@@ -8,6 +8,12 @@
   --panel: #ffffff;
   --raised: #ececee;
   --picked: #ffffff;
+  /* клавиша: лицо, лицо под курсором, ребро под ней; press: вдавленная строка */
+  --key: #ffffff;
+  --key-hover: #f7f7f8;
+  --key-edge: #c6c6cc;
+  --press: #dcdce0;
+  --menu-on: #ececee;
   --line: rgb(23 23 23 / 0.1);
   --line-strong: rgb(23 23 23 / 0.2);
   --text: #1a1a1b;
@@ -15,6 +21,7 @@
   --text-3: #6d6d73;
   --go: #2f7d5b;
   --go-hover: #276b4d;
+  --go-edge: #1d5239;
   --red: #b93028;
 
   --white-side: #ffffff;
@@ -42,6 +49,9 @@
   --blunder: #cb3a31;
 
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  /* отпустили: чуть перелетает и встаёт на место */
+  --spring: cubic-bezier(0.3, 1.9, 0.5, 1);
+  --depth: 3px;
   color-scheme: light;
 }
 
@@ -50,6 +60,11 @@
   --panel: #1d1d1f;
   --raised: #29292c;
   --picked: #3b3b3f;
+  --key: #2e2e32;
+  --key-hover: #37373c;
+  --key-edge: #0a0a0b;
+  --press: #45454a;
+  --menu-on: #3f3f44;
   --line: rgb(237 237 237 / 0.09);
   --line-strong: rgb(237 237 237 / 0.2);
   --text: #ededed;
@@ -116,34 +131,44 @@ time, .figure, .move-number { font-variant-numeric: tabular-nums; }
 .top { display: flex; align-items: center; gap: 20px; height: 56px; padding: 0 24px; flex: none; }
 .top nav { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .logo { font-size: 18px; font-weight: 600; text-decoration: none; }
-.new-review { gap: 8px; min-height: 36px; padding-inline: 12px 16px; }
+.new-review { --height: 36px; gap: 8px; padding-inline: 12px 16px; }
 
 .icon-button { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 8px; color: var(--text-3); transition: background-color 0.15s var(--ease), color 0.15s var(--ease); }
 .icon-button:hover { background: var(--raised); color: var(--text); }
 
-.sign-in { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px 0 8px; border-radius: 8px; color: var(--text-2); font-size: 14px; font-weight: 500; text-decoration: none; transition: background-color 0.15s var(--ease), color 0.15s var(--ease); }
-.sign-in:hover { background: var(--raised); color: var(--text); }
+.nav-link { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px 0 8px; border-radius: 8px; color: var(--text-2); font-size: 14px; font-weight: 500; text-decoration: none; transition: background-color 0.15s var(--ease), color 0.15s var(--ease); }
+.nav-link:hover { background: var(--raised); color: var(--text); }
 
 /* ---------- кнопки */
 
+/* Кнопка это клавиша: лицо лежит на ребре и при нажатии утапливается до упора. Ребро входит в высоту. */
 .button {
+  --height: 40px;
+  --edge: var(--key-edge);
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 40px;
+  min-height: calc(var(--height) - var(--depth));
+  margin-bottom: var(--depth);
   padding: 4px 16px;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: var(--panel);
+  background: var(--key);
+  box-shadow: 0 var(--depth) 0 var(--edge);
   font-weight: 500;
   text-align: center;
   text-decoration: none;
   cursor: pointer;
-  transition: background-color 0.15s var(--ease), transform 0.15s var(--ease);
+  user-select: none;
+  -webkit-user-select: none;
+  transition: background-color 0.15s var(--ease), translate 0.22s var(--spring), box-shadow 0.22s var(--spring);
 }
-.button:hover:not(:disabled) { background: var(--raised); }
-.button:active:not(:disabled) { transform: scale(0.98); }
-.button.primary { background: var(--go); border-color: transparent; color: #fff; }
+.button:hover:not(:disabled) { background: var(--key-hover); }
+.button:is(:active, [data-pressed]):not(:disabled), .button[aria-expanded='true'] { translate: 0 var(--depth); box-shadow: 0 0 0 var(--edge); transition: 0.05s var(--ease); }
+/* Клавиша ушла вниз из-под курсора, а клик у верхнего края всё равно её. */
+.button:is(:active, [data-pressed])::after { content: ''; position: absolute; inset: calc(-2 * var(--depth)) 0 0; }
+.button.primary { --edge: var(--go-edge); background: var(--go); border-color: transparent; color: #fff; }
 .button.primary:hover:not(:disabled) { background: var(--go-hover); }
 .button:has(:focus-visible) { outline: 2px solid var(--text); outline-offset: 2px; }
 .link { color: var(--text-2); text-align: left; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 4px; transition: color 0.15s var(--ease); }
@@ -167,7 +192,7 @@ time, .figure, .move-number { font-variant-numeric: tabular-nums; }
 .panel-body { flex: 1; min-height: 0; padding: 20px; overflow: auto; }
 .panel-title { font-size: 20px; font-weight: 600; line-height: 28px; }
 .panel-action { flex: none; display: grid; padding: 12px 20px; border-top: 1px solid var(--line); }
-.panel-action .button { min-height: 48px; }
+.panel-action .button { --height: 48px; }
 .tabs { display: flex; gap: 24px; padding: 0 20px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; flex: none; }
 .tabs button { height: 48px; border-bottom: 2px solid transparent; color: var(--text-2); font-weight: 500; white-space: nowrap; transition: color 0.15s var(--ease); }
 .tabs button:hover { color: var(--text); }
@@ -185,8 +210,8 @@ time, .figure, .move-number { font-variant-numeric: tabular-nums; }
 .by-nick > .segmented button { min-height: 36px; }
 .inline-form { display: flex; flex-wrap: wrap; gap: 8px; }
 .inline-form input { flex: 1 1 200px; min-width: 0; font-size: 16px; }
-.inline-form input, .inline-form .button { min-height: 48px; }
-.inline-form .button { padding-inline: 20px; }
+.inline-form input { min-height: 48px; }
+.inline-form .button { --height: 48px; padding-inline: 20px; }
 .inline-form input, textarea { padding: 8px 16px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--page); }
 .inline-form input:focus-visible, textarea:focus-visible { outline-offset: -1px; }
 textarea { display: block; width: 100%; padding-block: 12px; resize: vertical; }
@@ -232,6 +257,17 @@ kbd { display: inline-block; min-width: 20px; margin-right: 4px; padding: 0 5px;
 .review-player .figure { margin-left: auto; }
 .review-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; margin-top: 4px; color: var(--text-3); font-size: 13px; line-height: 20px; }
 #games > .button { margin-top: 12px; }
+.games-head { display: flex; align-items: center; gap: 16px; margin-bottom: 12px; }
+.games-head h2 { flex: none; margin: 0; }
+.games-head input { flex: 1; min-width: 0; min-height: 40px; padding: 4px 12px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--panel); font-size: 16px; }
+.games-head input:focus-visible { outline-offset: -1px; }
+.site-search { display: grid; gap: 12px; margin-top: 24px; }
+.site-search h3 { margin: 0; font-size: 17px; font-weight: 600; }
+.site-search .game-list { max-height: none; margin: 0; border: 0; }
+.site-search li:first-child button { border-radius: 11px 11px 0 0; }
+.site-search li:last-child button { border-radius: 0 0 11px 11px; }
+.site-search li:only-child button { border-radius: 11px; }
+.search-hint { margin-top: 12px; color: var(--text-3); font-size: 13px; line-height: 20px; }
 
 .mini-board { position: relative; display: block; width: 96px; aspect-ratio: 1; background: var(--sq-light); }
 .mini-board img, .mini-mark { position: absolute; width: 12.5%; height: 12.5%; }
@@ -257,7 +293,7 @@ footer p { margin: 8px 0 0; }
 .account-card > .segmented { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
 .account-card > .segmented button { min-height: 36px; }
 .form { display: grid; gap: 16px; width: 100%; }
-.form > .button { min-height: 48px; }
+.form > .button { --height: 48px; }
 .form-field { display: grid; gap: 4px; }
 .form-field > span { font-weight: 500; }
 .form-field > input { width: 100%; min-height: 48px; padding: 8px 16px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--page); font-size: 16px; }
@@ -268,13 +304,123 @@ footer p { margin: 8px 0 0; }
 .account-row { display: grid; min-width: 0; }
 .account-email { overflow-wrap: anywhere; font-size: 17px; font-weight: 500; }
 .danger { display: grid; gap: 12px; width: 100%; padding-top: 16px; border-top: 1px solid var(--line); justify-items: start; }
-.button.destructive { background: var(--blunder); border-color: transparent; color: #fff; }
+.button.destructive { --edge: color-mix(in srgb, var(--blunder), #000 42%); background: var(--blunder); border-color: transparent; color: #fff; }
 .button.destructive:hover:not(:disabled) { background: color-mix(in srgb, var(--blunder), #000 12%); }
 .sync-hint { margin: -8px 0 12px; color: var(--text-3); font-size: 13px; line-height: 20px; }
 
 .privacy { flex: 1; display: grid; align-content: start; gap: 24px; width: 100%; max-width: 688px; margin: 0 auto; padding: 48px 24px; }
 .privacy h1 { font-size: 32px; font-weight: 600; line-height: 40px; }
 .privacy h2 { margin-bottom: 4px; font-size: 17px; font-weight: 600; }
+
+/* ---------- профили и статистика */
+
+.account-section { display: grid; gap: 4px; width: 100%; padding-block: 16px; border-block: 1px solid var(--line); }
+.account-section:first-child { padding-top: 0; border-top: 0; }
+.account-section h2 { font-size: 17px; font-weight: 600; }
+.profiles { display: grid; gap: 12px; width: 100%; }
+.account-section .profiles { margin-top: 12px; }
+.profile { display: grid; grid-template-columns: 80px minmax(0, 1fr) auto; gap: 0 12px; }
+.profile strong { overflow-wrap: anywhere; font-weight: 500; }
+.profile-ratings { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 0 12px; color: var(--text-3); font-size: 13px; line-height: 20px; }
+.profile-ratings b { color: var(--text-2); font-weight: 500; }
+.profile-form { display: flex; align-items: end; gap: 8px; }
+.profile-form label { flex: 1; display: grid; gap: 4px; min-width: 0; }
+.profile-form span { color: var(--text-2); font-size: 13px; line-height: 20px; }
+.profile-form input { width: 100%; min-height: 40px; padding: 4px 12px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--page); font-size: 16px; }
+.profile-form input:focus-visible { outline-offset: -1px; }
+
+/* В разметке карточка с никами первая: на телефоне она сверху, на широком экране справа. */
+.profile-page { display: grid; grid-template-columns: minmax(0, 640px) minmax(0, 400px); grid-template-rows: auto auto 1fr; justify-content: center; align-items: start; gap: 24px; padding: 24px 24px 64px; }
+.profile-page > header { grid-area: 1 / 1 / auto / -1; }
+.profile-page > .account-card { grid-area: 2 / 2; }
+.profile-page > .stats-card { grid-area: 3 / 2; }
+/* Фильтры стоят в строке заголовка, а в разметке идут перед цифрами, на которые действуют. */
+.profile-page > .filters { grid-area: 1 / 1 / auto / -1; justify-self: end; align-self: end; }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* Пункты меню стоят ровно под подписью кнопки, галочка под стрелкой. */
+.select { position: relative; justify-self: start; min-width: 0; max-width: 100%; }
+.select > .button { justify-content: space-between; gap: 12px; width: 100%; padding-inline: 12px 8px; }
+.select > .button .icon { color: var(--text-3); transition: rotate 0.22s var(--ease); }
+.select > .button[aria-expanded='true'] .icon { rotate: 180deg; }
+.select-value { display: grid; min-width: 0; text-align: left; }
+.select-value span { grid-area: 1 / 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; visibility: hidden; }
+.select-value .on { visibility: visible; }
+.menu {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 6px);
+  left: 0;
+  display: none;
+  min-width: 100%;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--key);
+  box-shadow: 0 2px 4px rgb(0 0 0 / 0.1), 0 16px 40px -8px rgb(0 0 0 / 0.36);
+  opacity: 0;
+  scale: 0.96;
+  transform-origin: 24px top;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: opacity 0.1s linear, scale 0.18s var(--ease), display 0.1s allow-discrete;
+}
+.menu.up { top: auto; bottom: calc(100% + 6px); transform-origin: 24px bottom; }
+.menu.open { display: block; opacity: 1; scale: 1; }
+@starting-style {
+  .menu.open { opacity: 0; scale: 0.96; }
+}
+.menu:not(.open) { pointer-events: none; }
+.menu li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; padding: 0 4px 0 8px; border-radius: 8px; color: var(--text-2); white-space: nowrap; cursor: pointer; }
+.menu li::after { content: ''; width: 18px; }
+.menu li:has(.icon)::after { display: none; }
+.menu li.active { background: var(--menu-on); color: var(--text); }
+.menu li[aria-selected='true'] { color: var(--text); font-weight: 500; }
+.menu li:is(:active, [data-pressed]) { background: var(--press); }
+@media (pointer: coarse) {
+  .menu li { min-height: 44px; }
+}
+
+.profile-page > .stats-column { grid-area: 2 / 1 / span 2; }
+.profile-page h1 { font-size: 32px; font-weight: 600; line-height: 40px; }
+.stats-column { display: grid; gap: 24px; min-width: 0; }
+
+.stats-card h2 { font-size: 17px; font-weight: 600; }
+.stats-card .scoreboard .side-tile { text-align: center; }
+.stats-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 20px; }
+.stats-card > header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 16px; }
+.stats-card > header strong { font-size: 20px; font-weight: 600; }
+
+/* Тонкая полоса без цифр: они сразу под ней. Ничья нейтральна, поэтому серая. */
+.outcome-bar { display: flex; gap: 2px; height: 8px; border-radius: 4px; overflow: hidden; }
+.outcome-bar i { min-width: 4px; }
+.outcome-bar .win, .outcome-key .win { background: var(--best); }
+.outcome-bar .draw, .outcome-key .draw { background: color-mix(in oklab, var(--text-3), var(--panel) 45%); }
+.outcome-bar .loss, .outcome-key .loss { background: var(--blunder); }
+.outcome-key { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 8px; }
+.outcome-key li { display: flex; align-items: center; gap: 8px; }
+.outcome-key i { width: 8px; height: 8px; border-radius: 50%; }
+
+.chart figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; margin-top: 4px; color: var(--text-3); font-size: 13px; line-height: 20px; }
+.chart .strip svg { border-radius: 0; background: none; }
+.chart.clickable .strip svg { cursor: pointer; }
+.chart-tick line { stroke: var(--line); }
+.chart-tick text { fill: var(--text-3); font-size: 12px; text-anchor: end; font-variant-numeric: tabular-nums; }
+.chart-dot { fill: color-mix(in oklab, var(--text-3), var(--panel) 45%); stroke: var(--panel); stroke-width: 2; }
+.chart-dot.on { fill: var(--text); }
+.chart-line { fill: none; stroke: var(--go); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; pointer-events: none; }
+.stats-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 12px; margin: 0; padding-top: 16px; border-top: 1px solid var(--line); }
+.stats-figures dt { color: var(--text-3); font-size: 13px; line-height: 20px; }
+.stats-figures dd { margin: 0; font-size: 20px; font-weight: 600; line-height: 28px; }
+
+.stats-table { width: 100%; border-collapse: collapse; }
+.stats-table th, .stats-table td { height: 36px; padding: 4px 0 4px 16px; font-weight: 400; text-align: right; }
+.stats-table th:first-child { padding-left: 0; text-align: left; }
+.stats-table thead th { padding-bottom: 8px; color: var(--text-3); font-size: 13px; vertical-align: bottom; }
+.stats-table thead h2 { color: var(--text); }
+.stats-table tbody tr { border-top: 1px solid var(--line); }
+.stats-table td { font-variant-numeric: tabular-nums; }
+.with-badge { display: flex; align-items: center; gap: 8px; }
 
 /* ---------- доска */
 
@@ -482,13 +628,35 @@ progress::-moz-progress-bar { background: var(--go); }
 .field { display: grid; grid-template-columns: 88px auto; align-items: center; justify-content: start; }
 .issues { display: grid; gap: 8px; }
 .issues:empty { display: none; }
-.editor .button.primary { min-height: 48px; }
+.editor .button.primary { --height: 48px; }
 .original { padding-top: 16px; border-top: 1px solid var(--line); }
 .original img { display: block; width: 220px; }
 .original figcaption { margin-top: 8px; color: var(--text-3); font-size: 13px; line-height: 20px; }
 .fen { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding: 4px 4px 4px 12px; border-radius: 8px; background: var(--raised); font-size: 13px; line-height: 20px; }
 .fen span { flex: 1; min-width: 0; padding: 4px 0; overflow-wrap: anywhere; user-select: all; }
 .fen .icon-button:hover { background: var(--picked); }
+
+/* ---------- отклик: вниз сразу, обратно пружиной */
+
+button, a, label, .menu li { -webkit-tap-highlight-color: transparent; }
+
+.icon-button, .nav-link, .segmented button, .controls button, .tray button, .move, .branch p button, .branch-remove, .compare td button, .promotion button, .reviews li {
+  transition: background-color 0.15s var(--ease), color 0.15s var(--ease), scale 0.28s var(--spring);
+}
+.icon-button:is(:active, [data-pressed]), .nav-link:is(:active, [data-pressed]), .segmented button:is(:active, [data-pressed]), .controls button:is(:active, [data-pressed]):not(:disabled), .tray button:is(:active, [data-pressed]), .move:is(:active, [data-pressed]), .branch p button:is(:active, [data-pressed]), .branch-remove:is(:active, [data-pressed]), .compare td button:is(:active, [data-pressed]), .promotion button:is(:active, [data-pressed]), .reviews li:has(.review-card:is(:active, [data-pressed])) {
+  transition-duration: 0.04s;
+}
+.icon-button:is(:active, [data-pressed]), .tray button:is(:active, [data-pressed]), .controls button:is(:active, [data-pressed]):not(:disabled), .branch-remove:is(:active, [data-pressed]), .promotion button:is(:active, [data-pressed]) { scale: 0.88; }
+.nav-link:is(:active, [data-pressed]), .segmented button:is(:active, [data-pressed]), .move:is(:active, [data-pressed]), .branch p button:is(:active, [data-pressed]), .compare td button:is(:active, [data-pressed]) { scale: 0.94; }
+.reviews li:has(.review-card:is(:active, [data-pressed])) { scale: 0.98; }
+.icon-button:is(:active, [data-pressed]), .nav-link:is(:active, [data-pressed]), .controls button:is(:active, [data-pressed]):not(:disabled), .move:is(:active, [data-pressed]), .branch p button:is(:active, [data-pressed]), .branch-remove:is(:active, [data-pressed]), .compare td button:is(:active, [data-pressed]), .reviews li:has(.review-card:is(:active, [data-pressed])) { background: var(--press); }
+
+/* Строка во всю ширину не сжимается, а проседает вместе с содержимым. */
+.way:is(:active, [data-pressed]), .game-list button:is(:active, [data-pressed]) { background: var(--press); transition-duration: 0.04s; }
+.way:is(:active, [data-pressed]) > *, .game-list button:is(:active, [data-pressed]) > *, .tabs button:is(:active, [data-pressed]):not(:disabled), .link:is(:active, [data-pressed]), .pv button:is(:active, [data-pressed]) { translate: 0 1px; }
+.link:is(:active, [data-pressed]) { color: var(--text); }
+.switch input { transition: scale 0.28s var(--spring); }
+.switch:is(:active, [data-pressed]) input { scale: 0.8; transition-duration: 0.04s; }
 
 /* ---------- широкий экран: слева начать, справа вернуться */
 
@@ -500,6 +668,11 @@ progress::-moz-progress-bar { background: var(--go); }
 
 @media (max-width: 1079px) {
   .home.with-games { gap: 40px; align-content: start; }
+}
+@media (max-width: 900px) {
+  .profile-page { grid-template-columns: minmax(0, 640px); grid-template-rows: none; }
+  .profile-page > * { grid-area: auto !important; }
+  .profile-page > .filters { justify-self: start; }
 }
 @media (max-width: 900px) {
   .review, .review.position, .review.editor {
@@ -524,11 +697,13 @@ progress::-moz-progress-bar { background: var(--go); }
   .top { gap: 12px; padding-inline: 16px; }
   .new-review { width: 36px; padding: 0; }
   .new-review span { display: none; }
-  .sign-in { width: 36px; padding: 0; justify-content: center; }
-  .sign-in span { display: none; }
+  .nav-link { width: 36px; padding: 0; justify-content: center; }
+  .nav-link span { display: none; }
   .top nav { gap: 4px; }
   .account { padding-inline: 16px; align-content: start; }
   .privacy { padding: 24px 16px; }
+  .profile-page { padding: 16px 16px 48px; }
+  .stats-table th, .stats-table td { padding-left: 12px; }
   .home { padding-inline: 16px; align-content: start; }
   .inline-form .button { flex: 1 1 100%; }
   .game-list button { grid-template-columns: 76px minmax(0, 1fr) auto; }

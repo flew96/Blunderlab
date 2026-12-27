@@ -1,11 +1,12 @@
 import { useSyncExternalStore } from 'react'
 import type { Session, SupabaseClient } from '@supabase/supabase-js'
 import { clearGames, type FullGame } from '../store/library.ts'
+import { clearProfiles, syncProfiles } from '../store/profiles.ts'
 import { claim, openRemote, pending, syncGames } from '../store/sync.ts'
 import { whenEdited } from '../store/syncState.ts'
 import { SESSION_KEY, getClient } from './client.ts'
 import { AccountError, toProblem, type Problem } from './errors.ts'
-import { supabaseRemote } from './remote.ts'
+import { supabaseProfiles, supabaseRemote } from './remote.ts'
 
 export type Notice = 'confirmed' | 'linkExpired' | 'sessionEnded' | 'passwordChanged' | 'deleted'
 
@@ -180,6 +181,7 @@ async function exit() {
     localStorage.removeItem(SESSION_KEY)
     leave()
     clearGames()
+    clearProfiles()
     leaving = false
   }
 }
@@ -211,7 +213,10 @@ export function syncNow(): Promise<void> {
     try {
       do {
         again = false
-        await exclusive(async () => syncGames(await remote()))
+        await exclusive(async () => {
+          await syncProfiles(supabaseProfiles(await connect()))
+          await syncGames(await remote())
+        })
       } while (again)
       if (state.id === owner) set({ sync: 'done', syncProblem: undefined })
     } catch (e) {

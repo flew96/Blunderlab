@@ -1,5 +1,6 @@
-import type { SupabaseClient } from '@supabase/supabase-js'
+import type { SupabaseClient, User } from '@supabase/supabase-js'
 import type { FullGame } from '../store/library.ts'
+import type { Profiles, RemoteProfiles } from '../store/profiles.ts'
 import type { Remote } from '../store/sync.ts'
 import { AccountError, toProblem } from './errors.ts'
 
@@ -41,5 +42,20 @@ export function supabaseRemote(client: SupabaseClient, userId: string): Remote {
       const { error } = await client.from(TABLE).delete().eq('id', id)
       if (error) fail(error)
     },
+  }
+}
+
+/** Ники лежат в метаданных пользователя рядом с языком писем, отдельная таблица им не нужна. */
+export function supabaseProfiles(client: SupabaseClient): RemoteProfiles {
+  const names = ({ data, error }: { data: { user: User | null }; error: unknown }): Profiles => {
+    if (error || !data.user) return fail(error)
+    const { chesscom, lichess } = data.user.user_metadata
+    return { chesscom, lichess }
+  }
+  return {
+    // Не из сохранённого входа: он обновляется раз в час, а ник могли сменить на другом устройстве.
+    load: async () => names(await client.auth.getUser()),
+    // Сервер меняет только переданные ключи, а null удаляет ключ.
+    save: async (edits) => names(await client.auth.updateUser({ data: edits })),
   }
 }

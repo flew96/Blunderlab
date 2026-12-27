@@ -22,4 +22,10 @@ export function pgnDate(date: string | undefined, locale: string): string {
   return new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
+/** Год нужен только партиям прошлых лет. */
+export function shortDate(time: number, locale: string): string {
+  const date = new Date(time)
+  return date.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' })
+}
+
 export const resultLabel = (result: string) => result.replace('1/2-1/2', '½–½').replace('-', '–')

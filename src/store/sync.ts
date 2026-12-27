@@ -1,5 +1,6 @@
 import type { Variation } from '../ui/variation.ts'
 import { clearGames, dropReview, getGame, keepGame, listGames, setIndex, type FullGame, type SavedGame } from './library.ts'
+import { clearProfiles } from './profiles.ts'
 import { changeSync, forget, syncState } from './syncState.ts'
 
 export interface RemoteGame extends FullGame {
@@ -25,7 +26,10 @@ const refused = new Set<string>()
 export function claim(userId: string) {
   const { owner, revs } = syncState()
   if (owner === userId) return
-  if (owner) clearGames((id) => !revs[id])
+  if (owner) {
+    clearGames((id) => !revs[id])
+    clearProfiles()
+  }
   changeSync((s) => { s.owner = userId })
 }
 
