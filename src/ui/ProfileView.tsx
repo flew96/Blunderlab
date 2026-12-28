@@ -12,7 +12,7 @@ import { DAYS, gamesOf, playedAt, qualityOf, ratingPools, resultsOf, type Filter
 import { AccountCard, Entrance, NewPassword } from './Account.tsx'
 import { AccuracyChart } from './AccuracyChart.tsx'
 import { Badge } from './Badge.tsx'
-import { dayTime, shortDate } from './format.ts'
+import { dayTime, openingUrl, shortDate } from './format.ts'
 import { RatingChart } from './RatingChart.tsx'
 import { Select } from './Select.tsx'
 import { useDetails } from './useDetails.ts'
@@ -287,7 +287,7 @@ function Openings({ openings }: Pick<Results, 'openings'>) {
         <tbody>
           {openings.slice(0, limit).map((o) => (
             <tr key={o.name}>
-              <th scope="row">{t.opening(o.name)}</th>
+              <th scope="row"><a className="link" href={openingUrl(o.name)} title={t.openings.practice}>{t.opening(o.name)}</a></th>
               <td>{o.games}</td>
               <td>{o.score === undefined ? '–' : `${Math.round(o.score)}%`}</td>
             </tr>

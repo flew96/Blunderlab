@@ -16,6 +16,7 @@ import { EditorView, type EditorInput } from './ui/EditorView.tsx'
 import { GameView } from './ui/GameView.tsx'
 import { Home } from './ui/Home.tsx'
 import { Icon } from './ui/Icon.tsx'
+import { OpeningsView } from './ui/OpeningsView.tsx'
 import { PositionView } from './ui/PositionView.tsx'
 import { Privacy } from './ui/Privacy.tsx'
 import { ProfileView } from './ui/ProfileView.tsx'
@@ -31,6 +32,7 @@ type Route =
   | { view: 'position'; fen: string; side: Color }
   | { view: 'editor' }
   | { view: 'account' }
+  | { view: 'openings'; path: string[] }
   | { view: 'profile' }
   | { view: 'privacy' }
 
@@ -38,6 +40,7 @@ function parseRoute(hash: string): Route {
   const [, view, value, extra] = hash.split('/')
   if (view === 'game' && value) return { view, id: value, ply: Number(extra) || 0 }
   if (view === 'position' && value) return { view, fen: decodeURIComponent(value), side: extra === 'b' ? 'b' : 'w' }
+  if (view === 'openings') return { view, path: hash.split('/').slice(2).filter(Boolean).map(decodeURIComponent) }
   if (view === 'editor' || view === 'account' || view === 'profile' || view === 'privacy') return { view }
   return { view: 'home' }
 }
@@ -180,6 +183,8 @@ export function App() {
       case 'account':
       case 'profile':
         return <ProfileView book={book} onOpen={open} signIn={route.view === 'account'} filter={filter} onFilter={setFilter} />
+      case 'openings':
+        return <OpeningsView key={route.path.join('/')} path={route.path} book={book} />
       case 'privacy':
         return <Privacy />
       case 'editor':
@@ -199,6 +204,9 @@ export function App() {
           <button className="icon-button" onClick={toggleTheme} aria-label={theme === 'dark' ? t.nav.toLight : t.nav.toDark} title={theme === 'dark' ? t.nav.toLight : t.nav.toDark}>
             <Icon name={theme === 'dark' ? 'sun' : 'moon'} />
           </button>
+          <a className="nav-link" href="#/openings" aria-label={t.openings.nav} aria-current={route.view === 'openings' ? 'page' : undefined}>
+            <Icon name="book" /><span>{t.openings.nav}</span>
+          </a>
           <a className="nav-link" href="#/profile" title={account.email} aria-label={t.nav.profile} aria-current={route.view === 'profile' || route.view === 'account' ? 'page' : undefined}>
             <Icon name="user" /><span>{t.nav.profile}</span>
           </a>

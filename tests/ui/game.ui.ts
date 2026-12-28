@@ -33,6 +33,7 @@ test('партия: анализ, свой вариант, рисунки и PGN
   await expect(page.locator('.square.drawn.red')).toHaveCount(1)
 
   await page.getByRole('tab', { name: 'Отчёт' }).click()
+  await expect(page.getByRole('link', { name: 'Тренировать этот дебют' })).toHaveAttribute('href', "#/openings/Bishop's%20Opening")
   const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Скачать PGN' }).click()])
   expect(file.suggestedFilename()).toBe('Белов – Чернов, 2026.12.28.pgn')
   const pgn = await readFile(await file.path(), 'utf8')

@@ -52,6 +52,12 @@ function changed() {
 }
 
 const keyOf = (site: Site, name: string) => `${site} ${name.toLowerCase()}`
+/** Партии, которые уже лежат в браузере. В сеть за новыми не ходит. */
+export async function storedGames(profiles: ReturnType<typeof listProfiles>): Promise<SiteGame[]> {
+  const all = await Promise.all(Object.entries(profiles).map(([site, name]) => loadSiteGames(keyOf(site as Site, name))))
+  return all.flatMap((player) => player.games)
+}
+
 export const getHistory = (site: Site, name: string) => histories.get(keyOf(site, name)) ?? EMPTY
 
 /** Ник отвязали или вышли из аккаунта: его партии в браузере больше не нужны. */

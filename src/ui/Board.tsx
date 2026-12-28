@@ -24,6 +24,8 @@ interface Props {
   onMove?: (uci: string) => void
   drawings: Drawing[]
   onDraw: (drawings: Drawing[]) => void
+  /** Позиции просто показывают, ходов нет: стучать не о чем */
+  silent?: boolean
 }
 
 interface Placed {
@@ -106,7 +108,7 @@ function muteMenu() {
   addEventListener('pointerup', () => setTimeout(() => removeEventListener('contextmenu', stop), 50), { once: true })
 }
 
-export function Board({ fen, orientation, lastMove, mark, arrows = [], highlight, onMove, drawings, onDraw }: Props) {
+export function Board({ fen, orientation, lastMove, mark, arrows = [], highlight, onMove, drawings, onDraw, silent }: Props) {
   const { t } = useI18n()
   const root = useRef<HTMLDivElement>(null)
   const [shown, setShown] = useState({ fen, pieces: reconcile([], fen) })
@@ -126,9 +128,9 @@ export function Board({ fen, orientation, lastMove, mark, arrows = [], highlight
   const heard = useRef(fen)
   useEffect(() => {
     if (heard.current === fen) return
-    playMove(countPieces(fen) < countPieces(heard.current))
+    if (!silent) playMove(countPieces(fen) < countPieces(heard.current))
     heard.current = fen
-  }, [fen])
+  }, [fen, silent])
 
   const legal = useMemo<Move[]>(() => (onMove ? new Chess(fen).moves({ verbose: true }) : []), [fen, onMove])
   const checked = useMemo(() => {

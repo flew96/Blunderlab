@@ -120,6 +120,27 @@ const FAMILIES: Record<string, string> = {
 }
 
 const VARIATIONS: Record<string, string> = {
+  'Anti-Berlin Variation': 'антиберлинский вариант',
+  'Central Variation': 'центральный вариант',
+  'Classical System': 'классическая система',
+  'Delayed Alapin Variation': 'отложенный вариант Алапина',
+  'Delayed Exchange Variation': 'отложенный разменный вариант',
+  'Dutch Variation': 'голландский вариант',
+  'Endgame Variation': 'эндшпильный вариант',
+  'Halloween Gambit': 'гамбит Хэллоуин',
+  'Italian Variation': 'итальянский вариант',
+  'Modern Exchange Variation': 'современный разменный вариант',
+  'Modern Main Line': 'современная главная линия',
+  'Normal Defense': 'нормальная защита',
+  'Normal System': 'нормальная система',
+  'Old Variation': 'старый вариант',
+  'Polish Variation': 'польский вариант',
+  'Quiet Line': 'спокойная линия',
+  'Quiet System': 'спокойная система',
+  'Scotch Variation': 'шотландский вариант',
+  'Semi-Classical Variation': 'полуклассический вариант',
+  'Traditional Line': 'традиционная линия',
+  'Vienna Variation': 'венский вариант',
   'Classical Variation': 'классический вариант',
   'Classical Defense': 'классическая защита',
   'Classical Attack': 'классическая атака',
@@ -280,6 +301,39 @@ const VARIATIONS: Record<string, string> = {
   'McDonnell Variation': 'вариант Мак-Доннелла',
 }
 
+/** Фамилии в родительном падеже: из них складываются «вариант Бронштейна» и «атака Алехина-Шатара». */
+const PEOPLE: Record<string, string> = {
+  Alapin: 'Алапина', Alekhine: 'Алехина', Allgaier: 'Альгайера', Anderssen: 'Андерсена', Averbakh: 'Авербаха',
+  Bardeleben: 'Барделебена', Bastrikov: 'Бастрикова', Becker: 'Беккера', Berger: 'Бергера', Bernstein: 'Бернштейна', Bird: 'Бёрда', Blackburne: 'Блэкберна',
+  Bogoljubow: 'Боголюбова', Boleslavsky: 'Болеславского', Botvinnik: 'Ботвинника', Breyer: 'Брейера', Bronstein: 'Бронштейна', Byrne: 'Бирна',
+  Capablanca: 'Капабланки', Chatard: 'Шатара', Charousek: 'Харузека', Chigorin: 'Чигорина', Cochrane: 'Кохрена', Cunningham: 'Каннингема', Czerniak: 'Черняка',
+  Duras: 'Дураса', Euwe: 'Эйве', Fischer: 'Фишера', Flohr: 'Флора', Furman: 'Фурмана',
+  Geller: 'Геллера', Gligoric: 'Глигорича', Greco: 'Греко', Grob: 'Гроба', Grünfeld: 'Грюнфельда', Guimard: 'Гимара', Gunderam: 'Гундерама', Gurevich: 'Гуревича',
+  Henneberger: 'Геннебергера', 'Ilyin-Zhenevsky': 'Ильина-Женевского', Jaenisch: 'Яниша', Janowski: 'Яновского',
+  Karpov: 'Карпова', Kasparov: 'Каспарова', Keres: 'Кереса', Kholmov: 'Холмова', Kieseritzky: 'Кизерицкого', Kmoch: 'Кмоха', Korchnoi: 'Корчного', Kramnik: 'Крамника', Krause: 'Краузе', Krejcik: 'Крейчика',
+  Larsen: 'Ларсена', Lasker: 'Ласкера', Leonhardt: 'Леонгардта', Levenfish: 'Левенфиша', Lilienthal: 'Лилиенталя', Lipnitsky: 'Липницкого', Lopez: 'Лопеса', Lutikov: 'Лутикова',
+  Makogonov: 'Макогонова', Maróczy: 'Мароци', Marshall: 'Маршалла', 'Max Lange': 'Макса Ланге', 'Milner-Barry': 'Мильнера-Барри', Morphy: 'Морфи', Muzio: 'Муцио',
+  Nimzowitsch: 'Нимцовича', Noa: 'Ноа', Noteboom: 'Нотебома', Opocensky: 'Опоченского', Panno: 'Панно', Panov: 'Панова', Paulsen: 'Паульсена', Petrosian: 'Петросяна', Philidor: 'Филидора', Pillsbury: 'Пильсбери', Polugaevsky: 'Полугаевского', Ponziani: 'Понциани',
+  Rabinovich: 'Рабиновича', Ragozin: 'Рагозина', Rauzer: 'Раузера', Reshevsky: 'Решевского', Réti: 'Рети', Richter: 'Рихтера', Robatsch: 'Робача', Romanishin: 'Романишина', Rubinstein: 'Рубинштейна',
+  Salvio: 'Сальвио', Sämisch: 'Земиша', Schallopp: 'Шаллопа', Schlechter: 'Шлехтера', Showalter: 'Шоуолтера', Simagin: 'Симагина', Smyslov: 'Смыслова', Sokolsky: 'Сокольского', Sozin: 'Созина', Spassky: 'Спасского', Spielmann: 'Шпильмана',
+  Stahlberg: 'Штальберга', Staunton: 'Стаунтона', Steiner: 'Штейнера', Steinitz: 'Стейница', Suetin: 'Суэтина', Sveshnikov: 'Свешникова', Svenonius: 'Свенониуса',
+  Taimanov: 'Тайманова', Tal: 'Таля', Tarrasch: 'Тарраша', Tartakower: 'Тартаковера', Tolush: 'Толуша', Trifunovic: 'Трифуновича', Uhlmann: 'Ульмана', Urusov: 'Урусова',
+  Velimirovic: 'Велимировича', Winawer: 'Винавера', Worrall: 'Уоррелла', Yates: 'Ейтса', Zaitsev: 'Зайцева', Zukertort: 'Цукерторта',
+}
+
+const KINDS: Record<string, string> = {
+  Variation: 'вариант', Line: 'линия', System: 'система', Defense: 'защита', Attack: 'атака', Counterattack: 'контратака',
+  Gambit: 'гамбит', 'Gambit Accepted': 'принятый гамбит', 'Gambit Declined': 'отказанный гамбит', Countergambit: 'контргамбит',
+}
+
+/** «Bronstein Variation» → «вариант Бронштейна» */
+const named = (part: string) => {
+  const m = part.match(/^(.+?) (Variation|Line|System|Defense|Attack|Counterattack|Gambit(?: Accepted| Declined)?|Countergambit)$/)
+  if (!m) return null
+  const people = PEOPLE[m[1]] ?? m[1].split('-').map((name) => PEOPLE[name] ?? '?').join('-')
+  return people.includes('?') ? null : `${KINDS[m[2]]} ${people}`
+}
+
 /** «with Nf3» → «с ♘f3» */
 const withMove = (part: string) => {
   const m = part.match(/^with ([\w+#=-]+)$/)
@@ -293,6 +347,6 @@ export function translateOpening(name: string): string {
   const [family, ...extras] = head.split(', ')
   const details = [...extras, ...rest.join(': ').split(', ')].filter(Boolean)
   const ruFamily = FAMILIES[family] ?? family
-  const ruDetails = details.map((d) => VARIATIONS[d] ?? withMove(d) ?? d)
+  const ruDetails = details.map((d) => VARIATIONS[d] ?? withMove(d) ?? named(d) ?? d)
   return ruDetails.length ? `${ruFamily}: ${ruDetails.join(', ')}` : ruFamily
 }

@@ -499,13 +499,14 @@ footer p { margin: 8px 0 0; }
 }
 .review.position, .review.editor { --size: clamp(300px, min(100vw - 520px, 100dvh - 56px - 48px), 760px); }
 .review.editor { --size: clamp(300px, min(100vw - 520px, 100dvh - 56px - 152px), 720px); grid-template-columns: var(--size) minmax(340px, 480px); }
+.review.trainer { --size: clamp(300px, min(100vw - 520px, 100dvh - 56px - 48px), 760px); grid-template-columns: var(--size) minmax(340px, 540px); }
 .stage { display: grid; grid-template-columns: 32px var(--size); gap: 8px; }
-.editor .stage { grid-template-columns: var(--size); }
+.editor .stage, .trainer .stage { grid-template-columns: var(--size); }
 .stage-board { container-type: inline-size; min-width: 0; }
 .stage .evalbar { margin-block: 40px; }
 .position .stage .evalbar { margin-block: 0; }
 .review .panel { height: calc(var(--size) + 80px); }
-.position .panel { height: var(--size); }
+.position .panel, .trainer .panel { height: var(--size); }
 .editor .panel { height: auto; align-self: start; }
 .review > .strip { grid-column: 1 / -1; }
 
@@ -607,6 +608,38 @@ progress::-moz-progress-bar { background: var(--go); }
 .practice-message.right, .practice-message.close { color: color-mix(in oklab, var(--best), var(--contrast) 24%); }
 .practice-message.wrong { color: var(--red); }
 
+/* ---------- дебюты */
+
+.openings { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 24px; width: 100%; max-width: 1064px; margin: 0 auto; padding: 24px 24px 64px; }
+.openings h1 { font-size: 32px; font-weight: 600; line-height: 40px; }
+.openings h2 { font-size: 20px; font-weight: 600; line-height: 40px; }
+.openings > header { display: grid; gap: 8px; max-width: 640px; }
+.openings .search-hint { margin: 0; }
+.openings .reviews { grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); }
+.openings .review-card { text-decoration: none; }
+.openings section > .button { margin-top: 12px; }
+.openings .due { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; font-size: 17px; font-weight: 500; }
+.openings .due .button { margin-top: 0; font-size: 15px; }
+.opening-name { font-weight: 500; overflow-wrap: anywhere; }
+
+.variations { margin: 12px -20px -20px; }
+.variations li { border-top: 1px solid var(--line); }
+.variations a { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 20px; text-decoration: none; transition: background-color 0.15s var(--ease); }
+.variations a:hover { background: var(--raised); }
+.variations a:focus-visible { outline-offset: -2px; }
+.variations a > :first-child { flex: 1; min-width: 0; }
+.variations .figure { flex: none; }
+.due-count { flex: none; color: color-mix(in oklab, var(--go), var(--contrast) 24%); }
+.trainer .segmented { margin: 12px 0; }
+.trainer .panel-body > .link { display: inline-block; margin-bottom: 4px; }
+
+.drill { display: grid; align-content: start; justify-items: start; gap: 12px; }
+.line-moves { margin-inline: -6px; }
+.line-moves button { min-height: 32px; padding: 0 6px; border-radius: 6px; color: var(--text-2); transition: background-color 0.15s var(--ease), scale 0.28s var(--spring); }
+.line-moves button:hover { background: var(--raised); color: var(--text); }
+.line-moves button[aria-current] { background: var(--picked); box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--text); font-weight: 600; }
+.line-moves i { margin-right: 2px; font-style: normal; font-weight: 400; color: var(--text-3); }
+
 /* ---------- график */
 
 .strip { position: relative; }
@@ -701,14 +734,14 @@ button, a, label, .menu li { -webkit-tap-highlight-color: transparent; }
   .profile-page > .filters { justify-self: start; }
 }
 @media (max-width: 900px) {
-  .review, .review.position, .review.editor {
+  .review, .review.position, .review.editor, .review.trainer {
     --size: min(100vw - 52px, 640px);
     grid-template-columns: minmax(0, 1fr);
     justify-items: center;
     gap: 12px;
     padding-inline: 8px;
   }
-  .review.editor { --size: min(100vw - 16px, 640px); }
+  .review.editor, .review.trainer { --size: min(100vw - 16px, 640px); }
   .stage { grid-template-columns: 32px var(--size); gap: 4px; }
   .review .panel { width: 100%; height: auto; }
   .review > .strip { width: 100%; order: 1; }
@@ -738,6 +771,10 @@ button, a, label, .menu li { -webkit-tap-highlight-color: transparent; }
   .compare-label { width: 176px; }
   .compare tbody th > span { padding-left: 0; }
   .compare tbody th > .plain { padding-left: 32px; }
+}
+@media (max-width: 359px) {
+  .top { gap: 4px; padding-inline: 8px; }
+  .top nav { gap: 0; }
 }
 @media (hover: none) {
   .way-hint { display: none; }
