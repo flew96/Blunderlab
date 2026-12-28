@@ -41,6 +41,7 @@
   --best: #4a8a33;
   --excellent: #5c8f3b;
   --good: #6f8c52;
+  --tricky: #8055c0;
   --book: #96704a;
   --forced: #6f777a;
   --inaccuracy: #b8800f;
@@ -111,6 +112,7 @@ time, .figure, .move-number { font-variant-numeric: tabular-nums; }
 .cat-best { --c: var(--best); }
 .cat-excellent { --c: var(--excellent); }
 .cat-good { --c: var(--good); }
+.cat-tricky { --c: var(--tricky); }
 .cat-book { --c: var(--book); }
 .cat-forced { --c: var(--forced); }
 .cat-inaccuracy { --c: var(--inaccuracy); }

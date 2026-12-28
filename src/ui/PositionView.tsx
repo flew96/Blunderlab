@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Chess } from 'chess.js'
 import { parseUci } from '../chess/notation.ts'
-import { ERRORS } from '../chess/categories.ts'
+import { IMPROVABLE } from '../chess/categories.ts'
 import type { Color, Game, OpeningBook } from '../chess/types.ts'
 import { useI18n } from '../i18n/context.ts'
 import { Badge } from './Badge.tsx'
@@ -45,7 +45,7 @@ export function PositionView({ fen: start, side, book, onEdit }: Props) {
 
   const lines = useLines({ game, evals: NO_EVALS, book, ply: 0, search, live: engineOn })
   const { fen, move, evaluation, verdict } = lines
-  const weak = verdict && (ERRORS.has(verdict.category) || verdict.category === 'inaccuracy')
+  const weak = verdict && IMPROVABLE.has(verdict.category)
   const best = evaluation?.lines[0].pv[0]
   const arrows: Arrow[] = weak && verdict.best ? [{ ...parseUci(verdict.best), kind: 'better' }] : best && engineOn ? [{ ...parseUci(best), kind: 'engine' }] : []
   /** Вариант, который листают стрелки: открытый или последний, из которого вышли */

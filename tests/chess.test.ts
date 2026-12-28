@@ -4,7 +4,7 @@ import { explain } from '../src/chess/explain.ts'
 import { annotatedPgn } from '../src/chess/export.ts'
 import { ImportError, parseGame, splitPgn } from '../src/chess/pgn.ts'
 import { enPassantSquares, gridFromFen, guessFlipped, orient, parseFen, problems, toFen } from '../src/chess/position.ts'
-import { buildReport, terminalEval } from '../src/chess/report.ts'
+import { buildReport, classify, terminalEval } from '../src/chess/report.ts'
 import { formatScore, gameAccuracy, moveAccuracy, winPercent } from '../src/chess/score.ts'
 import { exchangeGain, sacrifice } from '../src/chess/see.ts'
 import { describeLine } from '../src/chess/notation.ts'
@@ -138,6 +138,66 @@ describe('разбор знаменитых партий', () => {
   it('законченная позиция не требует движка', () => {
     expect(terminalEval('rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3')?.lines[0].score).toEqual({ mate: 0, by: 'b' })
     expect(terminalEval('7k/5Q2/6K1/8/8/8/8/8 b - - 0 1')?.lines[0].score).toEqual({ cp: 0 })
+  })
+})
+
+describe('хитрый ход', () => {
+  /** Судит последний из ходов. Оценки — две лучшие линии до него и после, с точки зрения белых. */
+  function judge(fen: string, moves: string, before: [number, string][], after: [number, string][]) {
+    const game = parseGame(`[SetUp "1"]\n[FEN "${fen}"]\n\n${moves} *`)
+    const i = game.plies.length - 1
+    const evals: PositionEval[] = []
+    evals[i] = { depth: 18, lines: before.map(([cp, uci]) => ({ score: { cp }, pv: [uci] })) }
+    evals[i + 1] = { depth: 18, lines: after.map(([cp, uci]) => ({ score: { cp }, pv: [uci] })) }
+    const verdicts = Object.assign([], { [i]: classify(game.plies, i, evals, [], 0) })
+    return { category: verdicts[i].category as Category, facts: explain(game, evals, { verdicts }, i) }
+  }
+
+  it('жертва: ладью нельзя брать конём, он закрывает ферзя', () => {
+    const { category, facts } = judge('r1bqr1k1/p1p2ppp/p2p1n2/3PP3/8/P1N2N2/1PP1Q1PP/R3K2R b KQ - 2 13', '13... Bg4 14. O-O-O Rxe5',
+      [[-35, 'd8c8'], [-32, 'd6e5']], [[4, 'e2a6'], [-51, 'e2c4']])
+    expect(category).toBe('tricky')
+    expect(facts[0]).toEqual({ k: 'trick', trick: { k: 'sacrifice', piece: 'r', square: 'e5' }, reply: '♕xa6' })
+  })
+  it('удар конём на f7 — жертва, хотя он и нападает на ферзя', () => {
+    const { category, facts } = judge('rnbqkb1r/pppp1ppp/5n2/4N3/4P3/8/PPPP1PPP/RNBQKB1R b KQkq - 0 3', '3... d6 4. Nxf7',
+      [[40, 'e5f3'], [0, 'e5c4']], [[-40, 'e8f7'], [600, 'd8e7']])
+    expect(category).toBe('tricky')
+    expect(facts[0]).toMatchObject({ trick: { k: 'sacrifice', piece: 'n', square: 'f7' }, reply: '♔xf7' })
+  })
+  it('Крамник: 33…Bxc1 грозит матом, а хороший ответ один', () => {
+    const { game, evals, report, move, category } = review('kramnik')
+    expect(category('33…Bxc1')).toBe('tricky')
+    expect(explain(game, evals, report, move('33…Bxc1'))[0]).toEqual({ k: 'trick', trick: { k: 'mateThreat', san: '♖f1#' }, reply: '♘xf8' })
+  })
+  const pin = ['r3k2r/ppp1b2p/5Qp1/4p3/6b1/3P1P2/P1PBK1PP/q4B1R w kq - 1 15', '15. Qxh8+ Bf8 16. Bb4'] as const
+  it('нападение, от которого спасает только неочевидный ответ', () => {
+    const { category, facts } = judge(...pin, [[293, 'f3g4'], [164, 'h8h7']], [[177, 'e8c8'], [332, 'c7c5']])
+    expect(category).toBe('tricky')
+    expect(facts[0]).toEqual({ k: 'trick', trick: { k: 'attack', piece: 'b', square: 'f8' }, reply: 'O-O-O' })
+  })
+  it('то же нападение, но хороших ответов два — обычная неточность', () => {
+    expect(judge(...pin, [[293, 'f3g4'], [164, 'h8h7']], [[177, 'e8c8'], [190, 'c7c5']]).category).toBe('inaccuracy')
+  })
+  it('в выигранной позиции хитрить незачем', () => {
+    expect(judge(...pin, [[900, 'f3g4'], [164, 'h8h7']], [[660, 'e8c8'], [900, 'c7c5']]).category).toBe('good')
+  })
+  it('просто прогнать фигуру — не хитрость: ответ напрашивается', () => {
+    expect(judge('2kr1bnr/ppp2ppp/2n1p3/6B1/4P3/2N2B1P/PPP2PP1/R3K2R b - - 1 11', '11... f6 12. Bh4 g5',
+      [[-71, 'c6d4'], [-67, 'f8b4']], [[-42, 'h4g3'], [-505, 'h4g5']]).category).toBe('good')
+  })
+  it('на точность не влияет, в PGN помечен как «!?»', () => {
+    const { game, evals, report, move } = review('kramnik')
+    const { accuracy, loss } = report.verdicts[move('33…Bxc1')]
+    expect(accuracy).toBeCloseTo(moveAccuracy(loss))
+    expect(annotatedPgn(game, evals, report, [])).toMatch(/Bxc1 \$5 /)
+  })
+  it.each([{ k: 'sacrifice', piece: 'r', square: 'e5' }, { k: 'mateThreat', san: '♖f1#' }, { k: 'fork', a: 'q', b: 'r' }, { k: 'fork', a: 'r', b: 'r' }, { k: 'attack', piece: 'b', square: 'f8' }] as const)('оба языка объясняют $k', (trick) => {
+    for (const t of [ru, en]) for (const reply of ['♕xa6', undefined]) {
+      const text = t.fact({ k: 'trick', trick, reply })
+      expect(text).not.toMatch(/undefined|null|NaN/)
+      expect(text).toMatch(/\.$/)
+    }
   })
 })
 

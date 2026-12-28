@@ -28,4 +28,10 @@ export function shortDate(time: number, locale: string): string {
   return date.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' })
 }
 
+/** «21:53», а если это было не сегодня, то и день. */
+export function dayTime(time: number, locale: string): string {
+  const today = new Date(time).toDateString() === new Date().toDateString()
+  return new Date(time).toLocaleString(locale, { hour: '2-digit', minute: '2-digit', ...(!today && { day: 'numeric', month: 'short' }) })
+}
+
 export const resultLabel = (result: string) => result.replace('1/2-1/2', '½–½').replace('-', '–')

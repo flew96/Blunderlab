@@ -252,6 +252,8 @@ describe('партии с Lichess', () => {
 
 describe('партии с Chess.com', () => {
   const DAY = 86_400_000
+  // Сайт смотрит, какой сейчас месяц.
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 11, 28, 19) }) })
   /** По партии в день начиная с 1 октября 2026 года. */
   const at = (n: number) => Date.UTC(2026, 9, 1, 12) + n * DAY
   function serve(total: number, broken?: string) {
@@ -293,5 +295,105 @@ describe('партии с Chess.com', () => {
     serve(80)
     await refreshHistory('chesscom', 'me', book)
     expect(ids(getHistory('chesscom', 'me').games)).toEqual(newest(80))
+  })
+
+  describe('список партий отстаёт', () => {
+    const NOW = Date.UTC(2026, 11, 28, 19)
+    const END = (minutes: number) => NOW - minutes * MINUTE
+    interface Copy { made: number; ends: number[] }
+    const two = (n: number) => String(n).padStart(2, '0')
+    /** Настоящий ответ: в списке у партии один адрес, а в её PGN другой. */
+    const game = (end: number, more = '') => {
+      const d = new Date(end)
+      const date = `${d.getUTCFullYear()}.${two(d.getUTCMonth() + 1)}.${two(d.getUTCDate())}`
+      return {
+        url: `https://www.chess.com/game/live/${end}`, rules: 'chess', time_class: 'blitz', end_time: end / 1000,
+        white: { username: 'Me', rating: 718, result: 'win' }, black: { username: 'Foe', rating: 700, result: 'resigned' },
+        pgn: `[Event "Live Chess"]\n[White "Me"]\n[Black "Foe"]\n[Result "1-0"]\n[WhiteElo "718"]\n[BlackElo "700"]\n[TimeControl "300"]\n[EndDate "${date}"]\n[EndTime "${two(d.getUTCHours())}:${two(d.getUTCMinutes())}:${two(d.getUTCSeconds())}"]\n${more}[Link "https://www.chess.com/game/live/uuid-${end}"]\n\n1. e4 {[%clk 0:05:00]} 1... e5 {[%clk 0:05:00]} 1-0\n`,
+      }
+    }
+    const header = (time: number) => {
+      const [, day, month, year, clock] = new Date(time).toUTCString().match(/, (\d+) (\w+) (\d+) (\S+)/)!
+      return { 'last-modified': `Monday, ${day}-${month}-${year} ${clock} GMT+0000` }
+    }
+    /** Каждый ответ сайт собрал в своё время, поэтому знают они разное. */
+    function answer({ list, pgn, last, months = ['2026/12'], extra = '' }: { list: Record<string, Copy>; pgn?: Copy | 'broken'; last: number; months?: string[]; extra?: string }) {
+      const asked: string[] = []
+      vi.stubGlobal('fetch', async (url: string) => {
+        const path = url.split('/player/me')[1]
+        asked.push(path)
+        if (path === '/games/archives') return Response.json({ archives: months.map((m) => `https://api.chess.com/pub/player/me/games/${m}`) })
+        if (path === '/stats') return Response.json({ chess_blitz: { last: { date: last / 1000, rating: 718 }, record: { win: 1, loss: 0, draw: 0 } } })
+        if (path === '') return Response.json({ url: 'https://www.chess.com/member/Me' })
+        if (path.endsWith('/pgn')) return !pgn || pgn === 'broken' ? new Response('', { status: 429 }) : new Response(pgn.ends.map((e) => game(e, extra).pgn).join('\n\n'), { headers: header(pgn.made) })
+        const copy = list[path.slice(-7)]
+        return Response.json({ games: (copy?.ends ?? []).map((e) => game(e)) }, { headers: header(copy?.made ?? NOW) })
+      })
+      return asked
+    }
+    const stale = { '2026/12': { made: END(21), ends: [END(200), END(130)] } }
+
+    it('берёт недостающую партию из PGN за тот же месяц', async () => {
+      const { fetchLatest } = await import('../src/sources/sites.ts')
+      answer({ list: stale, pgn: { made: NOW, ends: [END(7), END(130), END(200)] }, last: END(7) })
+      const { games, late } = await fetchLatest('chesscom', 'me')
+      expect(games.map((g) => g.playedAt)).toEqual([END(7), END(130), END(200)])
+      expect(games[0]).toMatchObject({ white: 'Me', side: 'w', result: '1-0', speed: 'blitz', rating: 718, blackElo: 700 })
+      expect(late).toBeUndefined()
+    })
+    it('та же партия из списка потом не повторяется', async () => {
+      const { loadHistory, refreshHistory, getHistory } = await reload()
+      answer({ list: stale, pgn: { made: NOW, ends: [END(7), END(130), END(200)] }, last: END(7) })
+      await loadHistory('chesscom', 'me', 200, book)
+      expect(getHistory('chesscom', 'me').games).toHaveLength(3)
+      answer({ list: { '2026/12': { made: NOW, ends: [END(200), END(130), END(7)] } }, last: END(7) })
+      await refreshHistory('chesscom', 'me', book)
+      expect(getHistory('chesscom', 'me').games.map((g) => g.playedAt)).toEqual([END(7), END(130), END(200)])
+    })
+    it('если партии нет нигде, говорит, какой не хватает, а когда пришла, замолкает', async () => {
+      const { loadHistory, refreshHistory, getHistory } = await reload()
+      answer({ list: stale, pgn: 'broken', last: END(7) })
+      await loadHistory('chesscom', 'me', 200, book)
+      expect(getHistory('chesscom', 'me')).toMatchObject({ late: END(7), error: undefined, busy: false })
+      expect(getHistory('chesscom', 'me').games).toHaveLength(2)
+      answer({ list: { '2026/12': { made: NOW, ends: [END(200), END(130), END(7)] } }, last: END(7) })
+      await refreshHistory('chesscom', 'me', book)
+      expect(getHistory('chesscom', 'me').late).toBeUndefined()
+      expect(getHistory('chesscom', 'me').games).toHaveLength(3)
+    })
+    it('свежий список лишних запросов не вызывает', async () => {
+      const { fetchLatest } = await import('../src/sources/sites.ts')
+      const asked = answer({ list: { '2026/12': { made: NOW, ends: [END(7)] } }, last: END(7) })
+      await fetchLatest('chesscom', 'me')
+      expect(asked).toEqual(['/games/archives', '/games/2026/12'])
+    })
+    it('старый список проверяет по PGN, даже если статистика молчит', async () => {
+      const { fetchLatest } = await import('../src/sources/sites.ts')
+      const pgn = { made: NOW, ends: [END(7), END(130), END(200)] }
+      answer({ list: stale, pgn, last: END(130) })
+      expect(await fetchLatest('chesscom', 'me')).toMatchObject({ games: [{ playedAt: END(7) }, {}, {}], late: undefined })
+      const asked = answer({ list: { '2026/12': { ...stale['2026/12'], made: END(10) } }, pgn, last: END(130) })
+      expect((await fetchLatest('chesscom', 'me')).games).toHaveLength(2)
+      expect(asked).not.toContain('/games/2026/12/pgn')
+    })
+    it('другие варианты шахмат из PGN не берёт', async () => {
+      const { fetchLatest } = await import('../src/sources/sites.ts')
+      answer({ list: stale, pgn: { made: NOW, ends: [END(7)] }, last: END(7), extra: '[Variant "Chess960"]\n' })
+      expect((await fetchLatest('chesscom', 'me')).games).toHaveLength(2)
+    })
+    it('в начале месяца находит партии, хотя в списке месяцев его ещё нет', async () => {
+      const now = Date.UTC(2027, 0, 3, 12)
+      vi.setSystemTime(now)
+      const { fetchLatest } = await import('../src/sources/sites.ts')
+      answer({ list: { '2026/12': { made: now, ends: [END(7)] }, '2027/01': { made: now, ends: [now - MINUTE] } }, last: now - MINUTE })
+      expect((await fetchLatest('chesscom', 'me')).games.map((g) => g.playedAt)).toEqual([now - MINUTE, END(7)])
+    })
+    it('пока в новом месяце не играли, о пропаже не говорит', async () => {
+      const now = Date.UTC(2027, 0, 3, 12)
+      vi.setSystemTime(now)
+      const { fetchLatest } = await import('../src/sources/sites.ts')
+      answer({ list: { '2026/12': { made: now, ends: [END(7)] }, '2027/01': { made: now - 20 * MINUTE, ends: [] } }, last: END(7) })
+      expect(await fetchLatest('chesscom', 'me')).toMatchObject({ games: [{ playedAt: END(7) }], late: undefined })
+    })
   })
 })

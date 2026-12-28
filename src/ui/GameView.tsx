@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ERRORS } from '../chess/categories.ts'
+import { ERRORS, IMPROVABLE } from '../chess/categories.ts'
 import { explain } from '../chess/explain.ts'
 import { annotatedPgn } from '../chess/export.ts'
 import { figurine, parseUci, sanOf } from '../chess/notation.ts'
@@ -153,7 +153,7 @@ export function GameView({ game, book, evals: ready, strength, side, lines: save
   const shownMove = own ?? (ply ? game.plies[ply - 1] : undefined)
   const verdict = own ? lines.verdict : main
   const facts = own ? lines.facts : main && ply ? explain(game, known as PositionEval[], report ?? { verdicts: Object.assign([], { [ply - 1]: main }) }, ply - 1) : []
-  const weak = verdict && (ERRORS.has(verdict.category) || verdict.category === 'inaccuracy')
+  const weak = verdict && IMPROVABLE.has(verdict.category)
   const arrows: Arrow[] = []
   if (weak && verdict.best) arrows.push({ ...parseUci(verdict.best), kind: 'better' })
   else if (own && engineOn && current?.lines[0].pv[0]) arrows.push({ ...parseUci(current.lines[0].pv[0]), kind: 'engine' })

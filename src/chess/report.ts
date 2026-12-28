@@ -1,7 +1,9 @@
 import { Chess } from 'chess.js'
 import { CATEGORY_ORDER } from './categories.ts'
+import { parseUci } from './notation.ts'
 import { cappedCp, gameAccuracy, moveAccuracy, winPercent, winPercentFor } from './score.ts'
 import { exchangeGain, sacrifice } from './see.ts'
+import { trickOf, trickOfUci } from './tactics.ts'
 import type {
   Category,
   Color,
@@ -44,6 +46,28 @@ function wonForFree(ply: Ply): boolean {
   return exchangeGain(new Chess(ply.before), ply.to as never) >= 2
 }
 
+/**
+ * Не лучший ход, на который трудно ответить: жертва, угроза мата, вилка или нападение на фигуру.
+ * Лучший ход той же природы, отступление и взятие в ответ не считаются.
+ */
+function isTricky(plies: Ply[], i: number, best: string, before: number, after: number, { lines: [reply, second] }: PositionEval): boolean {
+  const ply = plies[i]
+  // В решённой позиции путать уже некого.
+  if (before > 90 || after < 20) return false
+  const forward = (+ply.to[1] - +ply.from[1]) * (ply.color === 'w' ? 1 : -1)
+  if (forward < 0 || (plies[i - 1]?.captured && plies[i - 1].to === ply.to)) return false
+  const previous = plies[i - 2]?.after
+  const trick = trickOf(ply, previous)
+  if (!trick || trickOfUci(ply.before, best, previous)?.k === trick.k) return false
+  // В плохой позиции отданная фигура чаще просто потеряна.
+  if (trick.k === 'sacrifice') return after >= 35
+  // Угроза чего-то стоит, только если хороший ответ на неё один.
+  if (!second || winPercentFor(second.score, ply.color) - winPercentFor(reply.score, ply.color) < 10) return false
+  // И если он не напрашивается: побить сходившую фигуру или увести ту, на которую напали.
+  const { from, to } = parseUci(reply.pv[0])
+  return to !== ply.to && !(trick.k === 'attack' && from === trick.square)
+}
+
 export function classify(plies: Ply[], i: number, evals: PositionEval[], verdicts: Verdict[], bookPly: number): Verdict {
   const ply = plies[i]
   const [first, second] = evals[i].lines
@@ -68,8 +92,10 @@ export function classify(plies: Ply[], i: number, evals: PositionEval[], verdict
     if (only && !position.isCheck() && !recapture && !wonForFree(ply)) return make('great')
     return make(isBest ? 'best' : 'excellent')
   }
-  if (loss < 5) return make('good')
-  if (loss < 10) return make('inaccuracy')
+  if (loss < 10) {
+    if (isTricky(plies, i, best, before, after, evals[i + 1])) return make('tricky')
+    return make(loss < 5 ? 'good' : 'inaccuracy')
+  }
   // Соперник ошибся, а ход вернул ему подарок, но позицию не проиграл.
   if ((verdicts[i - 1]?.loss ?? 0) >= 10 && after >= 35) return make('miss')
   return make(loss < 20 ? 'mistake' : 'blunder')

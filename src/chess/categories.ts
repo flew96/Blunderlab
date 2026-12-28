@@ -7,6 +7,7 @@ export const GLYPHS: Record<Category, string> = {
   best: '★',
   excellent: '✓',
   good: '·',
+  tricky: '!?',
   book: '≡',
   forced: '□',
   inaccuracy: '?!',
@@ -19,10 +20,14 @@ export const CATEGORY_ORDER = Object.keys(GLYPHS) as Category[]
 
 export const ERRORS: ReadonlySet<Category> = new Set<Category>(['mistake', 'miss', 'blunder'])
 
+/** Ходы, рядом с которыми стоит показать, что было сильнее. */
+export const IMPROVABLE: ReadonlySet<Category> = new Set<Category>([...ERRORS, 'inaccuracy', 'tricky'])
+
 /** Ходы, которые стоит отметить в списке. Остальные не помечаем, чтобы не рябило. */
 export const NOTABLE: ReadonlySet<Category> = new Set<Category>([
   'brilliant',
   'great',
+  'tricky',
   'inaccuracy',
   'mistake',
   'miss',

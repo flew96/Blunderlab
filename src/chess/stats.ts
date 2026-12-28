@@ -6,8 +6,12 @@ interface SideStats {
   phases: Partial<Record<Phase, number>>
 }
 
+/** Меняется вместе с правилами категорий: статистику, посчитанную по старым, пересчитываем. */
+export const STATS_VERSION = 2
+
 /** Что статистике нужно от партии. Хранится в строке списка, чтобы не открывать сами разборы. */
 export interface GameStats {
+  version?: number
   opening?: string
   w: SideStats
   b: SideStats
@@ -18,5 +22,5 @@ export function gameStats({ opening, white, black }: Pick<Report, 'opening' | 'w
     counts: Object.fromEntries(Object.entries(counts).filter(([, n]) => n > 0)),
     phases: Object.fromEntries(Object.entries(phases).map(([phase, accuracy]) => [phase, Math.round(accuracy * 10) / 10])),
   })
-  return { opening: opening?.name, w: side(white), b: side(black) }
+  return { version: STATS_VERSION, opening: opening?.name, w: side(white), b: side(black) }
 }

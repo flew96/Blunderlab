@@ -40,6 +40,14 @@ function fact(f: Fact): string {
       return f.second
         ? `The only move that holds ${formatScore(f.score)}. The next best, ${f.second.san}, gives ${formatScore(f.second.score)}.`
         : 'The only move that holds the evaluation.'
+    case 'trick': {
+      const { trick, reply } = f
+      const what = trick.k === 'sacrifice' ? `The ${NAME[trick.piece]} sacrifice on ${trick.square} is not the strongest, but it is easy to go wrong against.`
+        : trick.k === 'mateThreat' ? `This threatens mate with ${trick.san}.`
+        : trick.k === 'attack' ? `This attacks the ${NAME[trick.piece]} on ${trick.square}.`
+        : trick.a === trick.b ? `This attacks two ${NAME[trick.a]}s at once.` : `This attacks the ${NAME[trick.a]} and the ${NAME[trick.b]} at once.`
+      return reply ? `${what} ${trick.k === 'sacrifice' ? 'The right answer is' : 'There is only one good answer:'} ${reply}.` : what
+    }
     case 'top':
       return 'The engine would play the same.'
     case 'near':
@@ -106,7 +114,7 @@ export const en: Messages = {
     loading: 'Loading games…',
     more: 'Load older games',
     refresh: 'Refresh',
-    delayed: 'New Chess.com games can take up to half an hour to arrive',
+    delayed: 'New Chess.com games can take half an hour or more to arrive',
     since: (date) => `Not all games before ${date} are loaded`,
     speed: 'Time control',
     anySpeed: 'Any time control',
@@ -146,6 +154,7 @@ export const en: Messages = {
     site: 'Site',
     image: 'Board screenshot',
     orDrop: 'or drop a file',
+    late: (time) => `The game that ended at ${time} has not arrived from Chess.com yet. This can take more than half an hour.`,
     username: (site) => `${site} username`,
     show: 'Show games',
     loading: 'Loading…',
@@ -348,6 +357,7 @@ export const en: Messages = {
     best: 'Best move',
     excellent: 'Excellent',
     good: 'Good',
+    tricky: 'Tricky',
     book: 'Theory',
     forced: 'Only move',
     inaccuracy: 'Inaccuracy',

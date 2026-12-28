@@ -47,8 +47,9 @@ export function worstHanging(chess: Chess): Hanging | null {
 /**
  * Фигура, которую ход жертвует: соперник может её забрать и остаться в плюсе.
  * Не жертва, если взамен уже висит что-то не дешевле или фигура стояла под боем и ход назад.
+ * taken — не считать угроз самой жертвы: когда её заберут, они исчезнут.
  */
-export function sacrifice(after: string, movedTo: string, captured: string | undefined, previousAfter?: string): Hanging | null {
+export function sacrifice(after: string, movedTo: string, captured: string | undefined, previousAfter?: string, taken = false): Hanging | null {
   const chess = new Chess(after)
   const hanging = worstHanging(chess)
   if (!hanging) return null
@@ -57,7 +58,9 @@ export function sacrifice(after: string, movedTo: string, captured: string | und
     const parts = after.split(' ')
     parts[1] = parts[1] === 'w' ? 'b' : 'w'
     parts[3] = '-'
-    counter = worstHanging(new Chess(parts.join(' ')))?.gain ?? 0
+    const reply = new Chess(parts.join(' '))
+    if (taken) reply.remove(hanging.square)
+    counter = worstHanging(reply)?.gain ?? 0
   }
   // Подставить саму сходившую фигуру — жертва. Бросить другую ради пешки ещё не жертва.
   const enough = hanging.square === movedTo ? 2 : 3

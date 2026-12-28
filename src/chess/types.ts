@@ -52,6 +52,7 @@ export type Category =
   | 'best'
   | 'excellent'
   | 'good'
+  | 'tricky'
   | 'book'
   | 'forced'
   | 'inaccuracy'

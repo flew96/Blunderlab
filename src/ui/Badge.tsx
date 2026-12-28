@@ -1,6 +1,6 @@
 import type { Category } from '../chess/types.ts'
 
-const TEXT: Partial<Record<Category, string>> = { brilliant: '!!', great: '!', inaccuracy: '?!', mistake: '?', blunder: '??' }
+const TEXT: Partial<Record<Category, string>> = { brilliant: '!!', great: '!', tricky: '!?', inaccuracy: '?!', mistake: '?', blunder: '??' }
 
 /** Контуры на сетке 24×24. Звезда и палец залиты, остальное линией. */
 const SHAPES: Partial<Record<Category, { d: string; solid?: boolean }>> = {

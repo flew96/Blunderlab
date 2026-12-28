@@ -2,6 +2,7 @@ import { Chess, type Square } from 'chess.js'
 import { figurine, parseUci, sanOf } from './notation.ts'
 import { winPercentFor } from './score.ts'
 import { VALUE, exchangeGain, material, worstHanging } from './see.ts'
+import { forkTargets, trickOf, type Trick } from './tactics.ts'
 import type { Game, Ply, PositionEval, Report, Score } from './types.ts'
 
 /** Что можно сказать о ходе. Слова подбирает словарь языка, здесь только шахматы. */
@@ -9,6 +10,8 @@ export type Fact =
   | { k: 'checkmate' }
   | { k: 'sacrifice'; piece: string; square: string; mate: number | null; winning: boolean }
   | { k: 'only'; score: Score; second?: { san: string; score: Score } }
+  /** reply — ответ, после которого затея не удалась */
+  | { k: 'trick'; trick: Trick; reply?: string }
   | { k: 'top' }
   | { k: 'near'; san: string }
   | { k: 'fine'; san: string }
@@ -25,25 +28,6 @@ export type Fact =
   | { k: 'missedFork'; san: string; a: string; b: string }
   | { k: 'missedMaterial'; san: string; gain: number }
   | { k: 'stronger'; san: string }
-
-/** Фигуры, на которые нападает сходившая фигура и которые соперник не отдаст даром. */
-function forkTargets(fen: string, uci: string): string[] {
-  const chess = new Chess(fen)
-  const { to } = chess.move(parseUci(uci))
-  const attacker = chess.get(to)
-  // Если вилочную фигуру просто забирают, вилки нет.
-  if (!attacker || exchangeGain(chess, to) > 0) return []
-  const targets: string[] = []
-  for (const row of chess.board()) {
-    for (const cell of row) {
-      if (!cell || cell.color === attacker.color || cell.type === 'p') continue
-      if (!chess.attackers(cell.square, attacker.color).includes(to)) continue
-      const defended = chess.attackers(cell.square, cell.color).length > 0
-      if (cell.type === 'k' || VALUE[cell.type] > VALUE[attacker.type] || !defended) targets.push(cell.type)
-    }
-  }
-  return targets.length < 2 ? [] : targets.sort((a, b) => VALUE[b] - VALUE[a])
-}
 
 /** Сколько материала сторона, чей ход, набирает в линии. Считаем там, где размены закончились. */
 function lineGain(fen: string, pv: string[]): number {
@@ -130,6 +114,13 @@ export function explain(game: Pick<Game, 'plies'>, evals: PositionEval[], report
       const second = evals[i].lines[1]
       const alt = second?.pv[0] ? { san: figurine(sanOf(ply.before, second.pv[0])), score: second.score } : undefined
       return [{ k: 'only', score: from, second: alt }]
+    }
+    case 'tricky': {
+      const trick = trickOf(ply, game.plies[i - 2]?.after)
+      const reply = evals[i + 1].lines[0].pv[0]
+      const shown = trick?.k === 'mateThreat' ? { ...trick, san: figurine(trick.san) } : trick
+      const fact: Fact = shown ? { k: 'trick', trick: shown, reply: reply && figurine(sanOf(ply.after, reply)) } : swing
+      return [fact, missedIdea(ply, evals[i])].filter((f) => f !== null)
     }
     case 'best':
       return [{ k: 'top' }]

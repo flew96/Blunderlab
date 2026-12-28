@@ -44,6 +44,7 @@ export function useHistory(profiles: ReturnType<typeof listProfiles>, book: Open
       /** С этого момента загружены все партии. −∞, если загружено вообще всё */
       since: Math.max(...all.filter((h) => !h.done).map((h) => h.games.at(-1)?.playedAt ?? Infinity)),
       error: all.find((h) => h.error)?.error,
+      late: all.find((h) => h.late)?.late,
     }
     // Сами партии лежат вне React, об их изменении говорит version.
     // oxlint-disable-next-line react/exhaustive-deps

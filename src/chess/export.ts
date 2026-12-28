@@ -9,7 +9,7 @@ interface Branch {
 }
 
 /** Знаки «!», «?» и другие в PGN пишутся номерами. */
-const NAG: Partial<Record<Category, number>> = { great: 1, mistake: 2, miss: 2, brilliant: 3, blunder: 4, inaccuracy: 6 }
+const NAG: Partial<Record<Category, number>> = { great: 1, mistake: 2, miss: 2, brilliant: 3, blunder: 4, tricky: 5, inaccuracy: 6 }
 
 const nag = (category: Category | undefined) => (category && NAG[category] ? ` $${NAG[category]}` : '')
 

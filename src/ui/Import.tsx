@@ -3,10 +3,10 @@ import { Chess } from 'chess.js'
 import { ImportError, parseGame, splitPgn } from '../chess/pgn.ts'
 import type { Color } from '../chess/types.ts'
 import { useI18n } from '../i18n/context.ts'
-import { PAUSE, SITES, SITE_NAMES, fetchByLink, fetchLatest, type GameSummary, type Page, type Site } from '../sources/sites.ts'
+import { PAUSE, SITES, SITE_NAMES, fetchByLink, fetchLatest, unknownTo, type GameSummary, type Page, type Site } from '../sources/sites.ts'
 import { listProfiles } from '../store/profiles.ts'
 import { read, write } from '../store/storage.ts'
-import { pgnDate, resultLabel } from './format.ts'
+import { dayTime, pgnDate, resultLabel } from './format.ts'
 import { GameRow } from './GameRow.tsx'
 import { Icon } from './Icon.tsx'
 import { Segmented } from './Segmented.tsx'
@@ -94,6 +94,7 @@ function SiteGames({ site, onGame }: { site: Site; onGame: Props['onGame'] }) {
   const [user, setUser] = useState(() => listProfiles()[site] ?? read<string>(`user.${site}`) ?? '')
   const [games, setGames] = useState<GameSummary[]>([])
   const [next, setNext] = useState<Page['next']>()
+  const [late, setLate] = useState<Page['late']>()
   const [busy, setBusy] = useState(() => user.trim() !== '')
   const [error, setError] = useState<unknown>(null)
   const input = useRef<HTMLInputElement>(null)
@@ -110,6 +111,7 @@ function SiteGames({ site, onGame }: { site: Site; onGame: Props['onGame'] }) {
       const page = await request()
       setGames([...before, ...page.games])
       setNext(() => page.next)
+      setLate(page.late)
     } catch (e) {
       setError(e)
     } finally {
@@ -128,6 +130,7 @@ function SiteGames({ site, onGame }: { site: Site; onGame: Props['onGame'] }) {
         if (stale) return
         setGames(page.games)
         setNext(() => page.next)
+        setLate(page.late)
       })
       .catch((e: unknown) => { if (!stale) setError(e) })
       .finally(() => { if (!stale) setBusy(false) })
@@ -143,9 +146,9 @@ function SiteGames({ site, onGame }: { site: Site; onGame: Props['onGame'] }) {
     const page = await fetchLatest(site, name).catch(() => null)
     // Пока ждали, список могли открыть заново или продолжить.
     if (!page || turn !== asked.current.turn) return
-    const known = new Set(games.map((g) => g.id))
-    const added = page.games.filter((g) => !known.has(g.id))
+    const added = page.games.filter(unknownTo(games))
     setError(null)
+    setLate(page.late)
     if (added.length < page.games.length) return setGames([...added, ...games])
     // Со старым списком не пересеклось: между ними может быть пропуск, начинаем сначала.
     setGames(page.games)
@@ -162,6 +165,7 @@ function SiteGames({ site, onGame }: { site: Site; onGame: Props['onGame'] }) {
     write(`user.${site}`, name)
     setGames([])
     setNext(undefined)
+    setLate(undefined)
     void load(() => fetchLatest(site, name), [])
   }
 
@@ -173,6 +177,7 @@ function SiteGames({ site, onGame }: { site: Site; onGame: Props['onGame'] }) {
         <button className="button primary" disabled={busy}>{busy && !games.length ? t.source.loading : t.source.show}</button>
       </form>
       {error !== null && <p className="error" role="alert">{errorText(error)}</p>}
+      {late !== undefined && <p className="muted" role="status">{t.source.late(dayTime(late, t.locale))}</p>}
       {games.length > 0 && (
         <ul className="game-list">
           {games.map((g) => <GameRow key={g.id} game={g} onClick={() => onGame(g.pgn, g.side)} />)}

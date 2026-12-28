@@ -32,6 +32,7 @@ const categories: Record<Category, string> = {
   best: 'Лучший ход',
   excellent: 'Отличный ход',
   good: 'Хороший ход',
+  tricky: 'Хитрый ход',
   book: 'Теория',
   forced: 'Единственный ход',
   inaccuracy: 'Неточность',
@@ -81,6 +82,14 @@ function fact(f: Fact): string {
       return f.second
         ? `Только этот ход держит оценку ${formatScore(f.score)}. Следующий по силе, ${f.second.san}, даёт ${formatScore(f.second.score)}.`
         : 'Только этот ход держит оценку.'
+    case 'trick': {
+      const { trick, reply } = f
+      const what = trick.k === 'sacrifice' ? `Жертва ${GEN[trick.piece]} на ${trick.square} не самая сильная, но соперник может запутаться.`
+        : trick.k === 'mateThreat' ? `Ход грозит матом: ${trick.san}.`
+        : trick.k === 'attack' ? `Ход создаёт угрозу: ${NOM[trick.piece].toLowerCase()} на ${trick.square} под боем.`
+        : `Нападение сразу на ${ACC[trick.a]} и ${trick.a === trick.b ? 'ещё одну такую же фигуру' : ACC[trick.b]}.`
+      return reply ? `${what} ${trick.k === 'sacrifice' ? 'Верный ответ' : 'Хороший ответ только один'}: ${reply}.` : what
+    }
     case 'top':
       return 'Движок сыграл бы так же.'
     case 'near':
@@ -149,7 +158,7 @@ export const ru = {
     loading: 'Загружаю партии…',
     more: 'Загрузить партии постарше',
     refresh: 'Обновить',
-    delayed: 'Новые партии с Chess.com иногда приходят с опозданием до получаса',
+    delayed: 'Новые партии с Chess.com иногда опаздывают на полчаса и больше',
     since: (date: string) => `Партии до ${date} загружены не все`,
     speed: 'Контроль времени',
     anySpeed: 'Любой контроль',
@@ -189,6 +198,7 @@ export const ru = {
     site: 'Сайт',
     image: 'Скриншот доски',
     orDrop: 'или перетащите файл',
+    late: (time: string) => `Партия, которая закончилась в ${time}, ещё не пришла с Chess.com. Иногда это занимает больше получаса.`,
     username: (site: string) => `Ник на ${site}`,
     show: 'Показать партии',
     loading: 'Загружаю…',

@@ -11,7 +11,7 @@ import { DAYS, gamesOf, playedAt, qualityOf, ratingPools, resultsOf, type Filter
 import { AccountCard, Entrance, NewPassword } from './Account.tsx'
 import { AccuracyChart } from './AccuracyChart.tsx'
 import { Badge } from './Badge.tsx'
-import { shortDate } from './format.ts'
+import { dayTime, shortDate } from './format.ts'
 import { RatingChart } from './RatingChart.tsx'
 import { Select } from './Select.tsx'
 import { useDetails } from './useDetails.ts'
@@ -161,7 +161,7 @@ function ResultsCard({ results: { all, ...sides }, history, delayed, filtered, c
         <button className="button" disabled={history.busy} onClick={history.refresh}>{history.busy ? t.stats.loading : history.error === undefined ? t.stats.refresh : t.review.retry}</button>
         {!covered && history.error === undefined && <button className="button" disabled={history.busy} onClick={history.more}>{t.stats.more}</button>}
       </div>
-      {delayed && <p className="muted">{t.stats.delayed}</p>}
+      {delayed && <p className="muted">{history.late ? t.source.late(dayTime(history.late, t.locale)) : t.stats.delayed}</p>}
     </section>
   )
 }

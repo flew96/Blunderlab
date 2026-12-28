@@ -1,7 +1,7 @@
 import { Chess } from 'chess.js'
 import { describe, expect, it } from 'vitest'
 import type { GameStats } from '../src/chess/stats.ts'
-import { gameStats } from '../src/chess/stats.ts'
+import { STATS_VERSION, gameStats } from '../src/chess/stats.ts'
 import type { SavedGame } from '../src/store/library.ts'
 import type { SiteGame } from '../src/store/siteGames.ts'
 import { openingOf } from '../src/chess/opening.ts'
@@ -95,7 +95,7 @@ describe('статистика', () => {
   it('в строку списка попадают только встретившиеся категории', () => {
     const side = { accuracy: 0, acpl: 0, counts: { best: 3, blunder: 0 } as never, phases: { opening: 91.234 } }
     expect(gameStats({ white: side, black: side })).toEqual({
-      opening: undefined, w: { counts: { best: 3 }, phases: { opening: 91.2 } }, b: { counts: { best: 3 }, phases: { opening: 91.2 } },
+      version: STATS_VERSION, opening: undefined, w: { counts: { best: 3 }, phases: { opening: 91.2 } }, b: { counts: { best: 3 }, phases: { opening: 91.2 } },
     })
   })
 })

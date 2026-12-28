@@ -4,7 +4,7 @@ import { gameId } from '../store/library.ts'
 import { listProfiles, subscribeProfiles } from '../store/profiles.ts'
 import { outcomeOf } from '../store/stats.ts'
 import { keepSiteGames, loadSiteGames, saveSiteGames, type SiteGame } from '../store/siteGames.ts'
-import { PAUSE, fetchGames, fetchPlayer, type GameSummary, type Page, type Player, type Site } from './sites.ts'
+import { PAUSE, fetchGames, fetchPlayer, unknownTo, type GameSummary, type Page, type Player, type Site } from './sites.ts'
 
 /** Партии игрока с сайта. Между посещениями хранятся в браузере, поэтому скачиваем только недостающие. */
 export interface History {
@@ -26,6 +26,8 @@ export interface History {
   fresh?: boolean
   /** Когда в последний раз начали искать новые */
   checked?: number
+  /** Когда закончилась партия, которую сайт ещё не отдал */
+  late?: number
   older?: Page['next']
 }
 
@@ -88,10 +90,10 @@ export async function loadHistory(site: Site, name: string, count: number, book:
   let saving = true
   /** false, если продолжать незачем. */
   const add = async (games: GameSummary[], patch: Partial<History> = {}) => {
-    const known = new Set(state.games.map((g) => g.id))
+    const isNew = unknownTo(state.games)
     const added: SiteGame[] = []
     for (const game of games) {
-      if (known.has(game.id)) continue
+      if (!isNew(game)) continue
       added.push({ ...game, site, outcome: outcomeOf(game.result, game.side), opening: openingOf(game.pgn, book), review: gameId(game.pgn.trim()) })
       if (added.length % CHUNK === 0) await new Promise((resolve) => setTimeout(resolve))
     }
@@ -121,7 +123,7 @@ export async function loadHistory(site: Site, name: string, count: number, book:
       let next: Page['next'] = () => fetchGames(site, name, BATCH, { since: state.games[0].playedAt })
       while (next) {
         const page: Page = await next()
-        if (!(await add(page.games))) return
+        if (!(await add(page.games, { late: page.late }))) return
         next = page.next
       }
       // Lichess ставит партии по дате начала, а игра по переписке могла закончиться только что.
@@ -135,7 +137,7 @@ export async function loadHistory(site: Site, name: string, count: number, book:
 
     while (!state.done && state.games.length < count) {
       const page = await (state.older ? state.older() : fetchGames(site, name, BATCH, { until: state.games.at(-1)?.playedAt }))
-      if (!(await add(page.games, { older: page.next, done: !page.next }))) return
+      if (!(await add(page.games, { older: page.next, done: !page.next, ...(page.late && { late: page.late }) }))) return
     }
   } catch (error) {
     if (!dropped()) set({ error: quiet ? before.error : error })
