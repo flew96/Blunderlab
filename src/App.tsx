@@ -27,7 +27,7 @@ const bookPromise = import('./data/openings.json').then((m) => m.default as unkn
 
 type Route =
   | { view: 'home' }
-  | { view: 'game'; id: string }
+  | { view: 'game'; id: string; ply: number }
   | { view: 'position'; fen: string; side: Color }
   | { view: 'editor' }
   | { view: 'account' }
@@ -36,7 +36,7 @@ type Route =
 
 function parseRoute(hash: string): Route {
   const [, view, value, extra] = hash.split('/')
-  if (view === 'game' && value) return { view, id: value }
+  if (view === 'game' && value) return { view, id: value, ply: Number(extra) || 0 }
   if (view === 'position' && value) return { view, fen: decodeURIComponent(value), side: extra === 'b' ? 'b' : 'w' }
   if (view === 'editor' || view === 'account' || view === 'profile' || view === 'privacy') return { view }
   return { view: 'home' }
@@ -168,7 +168,7 @@ export function App() {
             onImage={handleImage} onSetUp={() => openEditor({})} imageStatus={imageStatus} imageError={imageErrorText} />
         )
       case 'game':
-        return <SavedGameView key={`${hash} ${version}`} id={route.id} book={book} missing={missing}
+        return <SavedGameView key={`${hash} ${version}`} id={route.id} ply={route.ply} book={book} missing={missing}
           onDeeper={(pgn, side) => startGame(pgn, side, 'deep')} />
       case 'position':
         try {
@@ -213,8 +213,10 @@ export function App() {
   )
 }
 
-function SavedGameView({ id, book, missing, onDeeper }: {
+function SavedGameView({ id, ply, book, missing, onDeeper }: {
   id: string
+  /** Открыть сразу на этом ходу */
+  ply: number
   book: OpeningBook
   missing: (text: string) => ReactNode
   onDeeper: (pgn: string, side?: Color) => void
@@ -243,9 +245,9 @@ function SavedGameView({ id, book, missing, onDeeper }: {
   const { entry, review } = saved
   const side = entry.side ?? sideOf(entry, Object.values(listProfiles()))
   return (
-    <GameView game={game} evals={review.evals} book={book} strength={entry.strength} side={side} onCancel={() => open('#/')}
+    <GameView game={game} evals={review.evals} book={book} strength={entry.strength} side={side} start={ply} onCancel={() => open('#/')}
       onDone={(evals, report) => saveGame({
-        ...entry, savedAt: Date.now(), accuracy: { w: report.white.accuracy, b: report.black.accuracy }, moment: keyMoment(game, report, entry.side), stats: gameStats(report),
+        ...entry, savedAt: Date.now(), accuracy: { w: report.white.accuracy, b: report.black.accuracy }, moment: keyMoment(game, report, entry.side), stats: gameStats(game, evals, report),
       }, { pgn: review.pgn, evals, lines: getGame(id)?.review.lines })}
       lines={review.lines} onLines={(lines) => setLines(id, lines)}
       drawings={drawings} onDrawings={(all) => setDrawings(id, all)}

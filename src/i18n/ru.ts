@@ -3,6 +3,7 @@ import type { ImportProblem } from '../chess/pgn.ts'
 import type { Problem } from '../chess/position.ts'
 import { formatScore } from '../chess/score.ts'
 import type { Category, Phase } from '../chess/types.ts'
+import type { Weakness } from '../chess/weakness.ts'
 import { translateOpening } from './openings-ru.ts'
 
 const ACC: Record<string, string> = { p: 'пешку', n: 'коня', b: 'слона', r: 'ладью', q: 'ферзя', k: 'короля' }
@@ -39,6 +40,17 @@ const categories: Record<Category, string> = {
   mistake: 'Ошибка',
   miss: 'Упущенный шанс',
   blunder: 'Зевок',
+}
+
+const weaknesses: Record<Weakness, string> = {
+  hangs: 'Оставлено под боем',
+  fork: 'Вилка соперника',
+  tactics: 'Комбинация соперника',
+  mated: 'Мат от соперника',
+  missedMate: 'Не замечен свой мат',
+  missedCapture: 'Не взята фигура',
+  missedTactics: 'Не замечена своя комбинация',
+  position: 'Без потери материала',
 }
 
 const phases: Record<Phase, string> = { opening: 'Дебют', middlegame: 'Миттельшпиль', endgame: 'Эндшпиль' }
@@ -185,6 +197,9 @@ export const ru = {
     chart: 'Точность по партиям',
     chartHint: (n: number) => `Точка — одна партия, линия — среднее за ${n} последних`,
     average: 'в среднем',
+    weak: 'Из-за чего ошибки',
+    errors: (n: number) => `${n} ${plural(n, 'ошибка', 'ошибки', 'ошибок')}`,
+    example: (opponent: string, move: number) => `${opponent}, ход ${move}`,
     moves: 'Ходы',
     total: 'Всего',
     perGame: 'За партию',
@@ -396,6 +411,7 @@ export const ru = {
     ],
   },
   categories,
+  weaknesses,
   phases,
   problems,
   importError: (code: ImportProblem, detail: string) => importErrors[code](detail),

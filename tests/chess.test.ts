@@ -15,6 +15,8 @@ import { en } from '../src/i18n/en.ts'
 import { keyMoment } from '../src/chess/moment.ts'
 import { ru } from '../src/i18n/ru.ts'
 import { judgeLine } from '../src/chess/judge.ts'
+import { weaknessesOf } from '../src/chess/weakness.ts'
+import { ERRORS } from '../src/chess/categories.ts'
 import { toggle, type Drawing } from '../src/ui/drawing.ts'
 import { linePlies, playMove, removeLine, type Lines } from '../src/ui/variation.ts'
 import demos from './fixtures/analyses.json'
@@ -138,6 +140,31 @@ describe('разбор знаменитых партий', () => {
   it('законченная позиция не требует движка', () => {
     expect(terminalEval('rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3')?.lines[0].score).toEqual({ mate: 0, by: 'b' })
     expect(terminalEval('7k/5Q2/6K1/8/8/8/8/8 b - - 0 1')?.lines[0].score).toEqual({ cp: 0 })
+  })
+})
+
+describe('причины ошибок', () => {
+  it('Крамник получил мат', () => {
+    const { game, evals, report, move } = review('kramnik')
+    expect(weaknessesOf(game, evals, report, 'b').mated).toEqual([move('34…Qe3') + 1])
+  })
+  it.each(['kramnik', 'kasparov', 'morphy'] as const)('%s: у каждой ошибки ровно одна причина, у остальных ходов её нет', (key) => {
+    const { game, evals, report } = review(key)
+    for (const side of ['w', 'b'] as const) {
+      const found = Object.values(weaknessesOf(game, evals, report, side)).flat().sort((a, b) => a - b)
+      expect(found).toEqual(game.plies.flatMap((p, i) => (p.color === side && ERRORS.has(report.verdicts[i].category) ? [i + 1] : [])))
+    }
+  })
+  /** 1.e4 d5 2.a3?: белые не забрали пешку и сами оставили свою под боем. */
+  const both = (category: Category) => {
+    const game = parseGame('1. e4 d5 2. a3 *')
+    const line = (cp: number, ...pv: string[]) => ({ depth: 18, lines: [{ score: { cp }, pv }] })
+    const evals = [line(30, 'e2e4'), line(30, 'e7e5'), line(80, 'e4d5', 'g8f6'), line(-90, 'd5e4', 'b1c3')]
+    const verdicts = game.plies.map((_, i) => ({ category: i === 2 ? category : 'best' as const, loss: 0, accuracy: 0, best: evals[i].lines[0].pv[0] }))
+    return weaknessesOf(game, evals, { verdicts } as never, 'w')
+  }
+  it('если ход что-то отдал, причина в этом', () => {
+    expect(both('mistake')).toEqual({ hangs: [3] })
   })
 })
 

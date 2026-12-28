@@ -2,12 +2,13 @@ import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } fr
 import { dismissNotice, useAccount } from '../account/account.ts'
 import { CATEGORY_ORDER } from '../chess/categories.ts'
 import type { OpeningBook, Phase } from '../chess/types.ts'
+import type { Weakness } from '../chess/weakness.ts'
 import { useI18n } from '../i18n/context.ts'
 import { SITE_NAMES, SPEEDS } from '../sources/sites.ts'
 import { listGames, subscribeGames } from '../store/library.ts'
 import { listProfiles, subscribeProfiles } from '../store/profiles.ts'
 import type { SiteGame } from '../store/siteGames.ts'
-import { DAYS, gamesOf, playedAt, qualityOf, ratingPools, resultsOf, type Filter, type Outcome, type Quality, type Results } from '../store/stats.ts'
+import { DAYS, gamesOf, playedAt, qualityOf, ratingPools, resultsOf, type Filter, type Outcome, type Quality, type Results, type Weak } from '../store/stats.ts'
 import { AccountCard, Entrance, NewPassword } from './Account.tsx'
 import { AccuracyChart } from './AccuracyChart.tsx'
 import { Badge } from './Badge.tsx'
@@ -30,6 +31,7 @@ interface Props {
 const OUTCOMES: Outcome[] = ['win', 'draw', 'loss']
 const PHASES: Phase[] = ['opening', 'middlegame', 'endgame']
 const OPENINGS = 8
+const EXAMPLES = 5
 
 /** Всё о человеке на одной странице: ники, статистика и аккаунт. */
 export function ProfileView({ signIn, ...stats }: Props) {
@@ -102,6 +104,7 @@ function Stats({ book, onOpen, filter, onFilter }: Omit<Props, 'signIn'>) {
             {!mine.length && <a className="button primary" href="#/">{t.home.title}</a>}
           </section>
         )}
+        {!!quality?.weak.errors && <WeakSpots weak={quality.weak} />}
         {results.openings.length > 0 && <Openings openings={results.openings} />}
       </div>
       {!!quality?.detailed && <Moves quality={quality} />}
@@ -206,6 +209,41 @@ function QualityCard({ quality, onOpen }: { quality: Quality; onOpen: Props['onO
         {figures.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value?.toFixed(1) ?? '–'}</dd></div>)}
       </dl>
       {detailed < games.length && <p className="muted" role="status">{t.stats.partial(detailed, games.length)}</p>}
+    </section>
+  )
+}
+
+/** Из-за чего случаются ошибки. По нажатию — последние примеры, каждый открывает партию на этом ходу. */
+function WeakSpots({ weak: { games, errors, reasons } }: { weak: Weak }) {
+  const { t } = useI18n()
+  const [opened, setOpened] = useState<Weakness | null>(null)
+  const most = reasons[0].examples.length
+  return (
+    <section className="panel stats-card">
+      <header>
+        <h2>{t.stats.weak}</h2>
+        <p className="muted">{t.stats.errors(errors)}</p>
+      </header>
+      <p className="muted">{t.stats.reviewed(games)}</p>
+      <ul className="weak-spots">
+        {reasons.map(({ reason, examples }) => (
+          <li key={reason}>
+            <button aria-expanded={opened === reason} onClick={() => setOpened(opened === reason ? null : reason)}>
+              <span>{t.weaknesses[reason]}</span>
+              <span className="muted figure">{Math.round((examples.length / errors) * 100)}%</span>
+              <b className="figure">{examples.length}</b>
+              <i style={{ width: `${(examples.length / most) * 100}%` }} />
+            </button>
+            {opened === reason && (
+              <ul className="examples">
+                {examples.slice(0, EXAMPLES).map((e) => (
+                  <li key={`${e.id} ${e.ply}`}><a className="link" href={`#/game/${e.id}/${e.ply}`}>{t.stats.example(e.opponent || '?', Math.ceil(e.ply / 2))}</a> <span className="muted">{shortDate(e.at, t.locale)}</span></li>
+                ))}
+              </ul>
+            )}
+          </li>
+        ))}
+      </ul>
     </section>
   )
 }

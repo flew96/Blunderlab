@@ -32,6 +32,8 @@ interface Props {
   evals?: PositionEval[]
   strength: Strength
   side?: Color
+  /** С какого хода показать партию */
+  start?: number
   lines?: Variation[]
   onLines?: (lines: Variation[]) => void
   drawings?: Drawings
@@ -43,15 +45,15 @@ interface Props {
 
 type Tab = 'report' | 'moves' | 'practice'
 
-export function GameView({ game, book, evals: ready, strength, side, lines: savedLines, onLines, drawings, onDrawings, onDone, onDeeper, onCancel }: Props) {
+export function GameView({ game, book, evals: ready, strength, side, start = 0, lines: savedLines, onLines, drawings, onDrawings, onDone, onDeeper, onCancel }: Props) {
   const { t } = useI18n()
   const [partial, setPartial] = useState<(PositionEval | undefined)[]>([])
   const [evals, setEvals] = useState<PositionEval[] | null>(ready ?? null)
   const [failed, setFailed] = useState(false)
   const [run, setRun] = useState(0)
-  const [ply, setPly] = useState(0)
+  const [ply, setPly] = useState(() => Math.max(0, Math.min(game.plies.length, start)))
   const [orientation, setOrientation] = useState<Color>(side ?? 'w')
-  const [tab, setTab] = useState<Tab>('report')
+  const [tab, setTab] = useState<Tab>(start ? 'moves' : 'report')
   const [engineOn, setEngineOn] = useState(true)
   const search = useEngine()
   const drawOn = useDrawings(drawings, onDrawings)

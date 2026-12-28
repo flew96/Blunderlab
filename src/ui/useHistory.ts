@@ -4,6 +4,7 @@ import { checkHistory, getHistory, historyVersion, loadHistory, refreshHistory, 
 import type { Site } from '../sources/sites.ts'
 import type { listProfiles } from '../store/profiles.ts'
 import { useReturn } from './useReturn.ts'
+import { useWatch } from './useWatch.ts'
 
 /** Сразу берём последние партии, старые по кнопке: у активного игрока их десятки тысяч. */
 const FIRST = 200
@@ -49,5 +50,6 @@ export function useHistory(profiles: ReturnType<typeof listProfiles>, book: Open
     // Сами партии лежат вне React, об их изменении говорит version.
     // oxlint-disable-next-line react/exhaustive-deps
   }, [linked, version])
+  useWatch(check, state.late)
   return { ...state, more, refresh }
 }

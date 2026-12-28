@@ -94,9 +94,21 @@ describe('статистика', () => {
   })
   it('в строку списка попадают только встретившиеся категории', () => {
     const side = { accuracy: 0, acpl: 0, counts: { best: 3, blunder: 0 } as never, phases: { opening: 91.234 } }
-    expect(gameStats({ white: side, black: side })).toEqual({
-      version: STATS_VERSION, opening: undefined, w: { counts: { best: 3 }, phases: { opening: 91.2 } }, b: { counts: { best: 3 }, phases: { opening: 91.2 } },
-    })
+    const own = { counts: { best: 3 }, phases: { opening: 91.2 }, weaknesses: {} }
+    expect(gameStats({ plies: [] } as never, [], { verdicts: [], white: side, black: side })).toEqual({ version: STATS_VERSION, opening: undefined, w: own, b: own })
+  })
+  it('складывает причины ошибок: частые первыми, примеры от новых к старым', () => {
+    const with_ = (weaknesses: object) => ({ counts: {}, phases: {}, weaknesses })
+    const { weak } = qualityOf([
+      game('new', 'a', 'me', '1-0', { date: '2026.12.02', stats: stats({ w: with_({ fork: [1, 3, 5, 7] }), b: with_({ hangs: [8, 20], mated: [40] }) }) }),
+      game('old', 'me', 'b', '1-0', { date: '2026.12.01', stats: stats({ w: with_({ hangs: [11] }) }) }),
+      game('before', 'me', 'c', '1-0', { stats: stats() }),
+    ], ['me'])!
+    expect(weak).toMatchObject({ games: 2, errors: 4 })
+    expect(weak.reasons.map((r) => [r.reason, r.examples.map((e) => `${e.id} ${e.opponent} ${e.ply}`)])).toEqual([
+      ['hangs', ['new a 20', 'new a 8', 'old b 11']],
+      ['mated', ['new a 40']],
+    ])
   })
 })
 

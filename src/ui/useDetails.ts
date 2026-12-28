@@ -33,7 +33,7 @@ export function useDetails(games: SavedGame[], book: OpeningBook, download = fal
       if (!review?.evals) return setSkipped((s) => new Set(s).add(id))
       const game = parseGame(review.pgn)
       const report = buildReport(game, review.evals, book)
-      setDetails(id, { moment: keyMoment(game, report, side), stats: gameStats(report) })
+      setDetails(id, { moment: keyMoment(game, report, side), stats: gameStats(game, review.evals, report) })
     }
     const timer = setTimeout(() => void fill())
     return () => {

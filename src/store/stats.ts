@@ -1,4 +1,5 @@
 import type { Category, Color, Phase } from '../chess/types.ts'
+import { WEAKNESSES, type Weakness } from '../chess/weakness.ts'
 import type { SavedGame } from './library.ts'
 import type { SiteGame } from './siteGames.ts'
 
@@ -137,6 +138,20 @@ export interface Quality {
   detailed: number
   counts: Partial<Record<Category, number>>
   phases: Partial<Record<Phase, number>>
+  weak: Weak
+}
+
+/** Где именно ошиблись */
+export interface Example extends Pick<Reviewed, 'id' | 'opponent' | 'at'> {
+  ply: number
+}
+
+export interface Weak {
+  /** По скольким партиям известны причины ошибок */
+  games: number
+  errors: number
+  /** Самые частые первыми, примеры от новых к старым */
+  reasons: { reason: Weakness; examples: Example[] }[]
 }
 
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length
@@ -172,12 +187,24 @@ export function qualityOf(saved: SavedGame[], names: string[]): Quality | null {
     id: entry.id, side, at, accuracy: entry.accuracy![side], outcome: outcomeOf(entry.result, side),
     opponent: side === 'w' ? entry.black : entry.white, opening: entry.stats?.opening,
   }))
+  const examples = new Map<Weakness, Example[]>(WEAKNESSES.map((reason) => [reason, []]))
+  let explained = 0
+  mine.forEach(({ entry, side }, i) => {
+    const own = entry.stats?.[side].weaknesses
+    if (!own) return
+    explained++
+    const { id, opponent, at } = games[i]
+    for (const reason of WEAKNESSES) examples.get(reason)!.push(...(own[reason] ?? []).map((ply) => ({ id, opponent, at, ply })))
+  })
+  const reasons = [...examples].filter(([, all]) => all.length).map(([reason, all]) => ({ reason, examples: all.reverse() }))
+    .sort((a, b) => b.examples.length - a.examples.length)
   const bySide = (side: Color) => {
     const own = games.filter((g) => g.side === side)
     return own.length ? mean(own.map((g) => g.accuracy)) : undefined
   }
   return {
     games, detailed, counts,
+    weak: { games: explained, errors: reasons.reduce((sum, r) => sum + r.examples.length, 0), reasons },
     accuracy: mean(games.map((g) => g.accuracy)),
     bySide: { w: bySide('w'), b: bySide('b') },
     phases: Object.fromEntries(Object.entries(phases).map(([phase, xs]) => [phase, mean(xs)])),

@@ -12,6 +12,7 @@ import { Icon } from './Icon.tsx'
 import { Segmented } from './Segmented.tsx'
 import { useErrorText } from './useErrorText.ts'
 import { useReturn } from './useReturn.ts'
+import { useWatch } from './useWatch.ts'
 
 interface Props {
   onGame: (pgn: string, side?: Color) => void
@@ -137,8 +138,8 @@ function SiteGames({ site, onGame }: { site: Site; onGame: Props['onGame'] }) {
     return () => { stale = true }
   }, [site])
 
-  // Вернулись после новой партии: добавляем её в список. Не вышло — молчим, человек ничего не просил.
-  useReturn(async () => {
+  // Ищем новые партии и добавляем их в список. Не вышло — молчим, человек ничего не просил.
+  const check = async () => {
     const name = remembered.current
     if (!name || busy || Date.now() - asked.current.at < PAUSE) return
     asked.current.at = Date.now()
@@ -153,7 +154,9 @@ function SiteGames({ site, onGame }: { site: Site; onGame: Props['onGame'] }) {
     // Со старым списком не пересеклось: между ними может быть пропуск, начинаем сначала.
     setGames(page.games)
     setNext(() => page.next)
-  })
+  }
+  useReturn(check)
+  useWatch(check, late)
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
