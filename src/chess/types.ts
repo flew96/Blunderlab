@@ -94,3 +94,8 @@ export interface Opening {
 
 /** Ключ — первые четыре поля FEN */
 export type OpeningBook = Record<string, [eco: string, name: string]>
+
+/** Дебют для тренировки: позиция, с которой он начинается, и варианты за каждую сторону. Ходы через пробел: «e4 c5 Nf3». */
+export interface OpeningTree extends Record<Color, [name: string, moves: string][]> {
+  fen: string
+}

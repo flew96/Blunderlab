@@ -1,4 +1,4 @@
-import type { Ply } from '../chess/types.ts'
+import type { Color, Ply } from '../chess/types.ts'
 import { figurine } from '../chess/notation.ts'
 
 export function moveLabel(ply: Pick<Ply, 'moveNumber' | 'color' | 'san'>, format: (san: string) => string = figurine): string {
@@ -33,5 +33,16 @@ export function dayTime(time: number, locale: string): string {
   const today = new Date(time).toDateString() === new Date().toDateString()
   return new Date(time).toLocaleString(locale, { hour: '2-digit', minute: '2-digit', ...(!today && { day: 'numeric', month: 'short' }) })
 }
+
+/** «завтра», «через 3 дня». Считаем дни, а не часы. */
+export function fromToday(time: number, locale: string): string {
+  const day = (at: number) => new Date(at).setHours(0, 0, 0, 0)
+  return new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(Math.round((day(time) - day(Date.now())) / 86_400_000), 'day')
+}
+
+/** Страница тренировки дебюта, а с вариантом — сама тренировка. ALL_LINES — все варианты подряд. */
+export const openingUrl = (family: string, side?: Color, variation?: string) =>
+  ['#/openings', ...[family, side, variation].filter((part) => part !== undefined).map(encodeURIComponent)].join('/')
+export const ALL_LINES = '*'
 
 export const resultLabel = (result: string) => result.replace('1/2-1/2', '½–½').replace('-', '–')

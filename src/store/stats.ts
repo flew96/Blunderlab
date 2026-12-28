@@ -61,7 +61,7 @@ function tally(games: Scored[]): Tally {
 }
 
 /** «Sicilian Defense: Najdorf Variation» и «Sicilian Defense: Alapin Variation» — один дебют. */
-const family = (opening: string) => opening.split(/[:,]/)[0]
+export const family = (opening: string) => opening.split(/[:,]/)[0]
 
 export interface Results {
   all: Tally

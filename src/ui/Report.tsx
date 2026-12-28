@@ -2,8 +2,9 @@ import { useState } from 'react'
 import { CATEGORY_ORDER } from '../chess/categories.ts'
 import type { Category, Color, Game, Phase, Report } from '../chess/types.ts'
 import { useI18n } from '../i18n/context.ts'
+import { family } from '../store/stats.ts'
 import { Badge } from './Badge.tsx'
-import { moveLabel } from './format.ts'
+import { moveLabel, openingUrl } from './format.ts'
 
 interface Props {
   game: Game
@@ -68,7 +69,8 @@ export function ReportPanel({ game, report, names, onJump, onDeeper, onDownload 
       </table>
       {report.opening && (
         <p className="report-opening">
-          {t.opening(report.opening.name)}, {t.review.bookUntil(moveLabel(game.plies[report.opening.ply - 1]))} <span className="muted">{report.opening.eco}</span>
+          {t.opening(report.opening.name)}, {t.review.bookUntil(moveLabel(game.plies[report.opening.ply - 1]))} <span className="muted">{report.opening.eco}</span><br />
+          <a className="link" href={openingUrl(family(report.opening.name))}>{t.openings.practice}</a>
         </p>
       )}
       <div className="button-grid">
