@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ERRORS } from '../chess/categories.ts'
 import { explain } from '../chess/explain.ts'
+import { annotatedPgn } from '../chess/export.ts'
 import { figurine, parseUci, sanOf } from '../chess/notation.ts'
 import { bookPlies, buildReport, classify } from '../chess/report.ts'
 import type { Category, Color, Game, OpeningBook, PositionEval, Report } from '../chess/types.ts'
@@ -11,6 +12,8 @@ import { Badge } from './Badge.tsx'
 import { Board, type Arrow } from './Board.tsx'
 import { Branch } from './Branch.tsx'
 import { Controls } from './Controls.tsx'
+import { downloadPgn } from './download.ts'
+import { useDrawings, type Drawings } from './drawing.ts'
 import { EngineLines } from './EngineLines.tsx'
 import { EvalBar } from './EvalBar.tsx'
 import { clock, moveLabel } from './format.ts'
@@ -31,6 +34,8 @@ interface Props {
   side?: Color
   lines?: Variation[]
   onLines?: (lines: Variation[]) => void
+  drawings?: Drawings
+  onDrawings?: (drawings: Drawings) => void
   onDone?: (evals: PositionEval[], report: Report) => void
   onDeeper?: () => void
   onCancel: () => void
@@ -38,7 +43,7 @@ interface Props {
 
 type Tab = 'report' | 'moves' | 'practice'
 
-export function GameView({ game, book, evals: ready, strength, side, lines: savedLines, onLines, onDone, onDeeper, onCancel }: Props) {
+export function GameView({ game, book, evals: ready, strength, side, lines: savedLines, onLines, drawings, onDrawings, onDone, onDeeper, onCancel }: Props) {
   const { t } = useI18n()
   const [partial, setPartial] = useState<(PositionEval | undefined)[]>([])
   const [evals, setEvals] = useState<PositionEval[] | null>(ready ?? null)
@@ -49,6 +54,9 @@ export function GameView({ game, book, evals: ready, strength, side, lines: save
   const [tab, setTab] = useState<Tab>('report')
   const [engineOn, setEngineOn] = useState(true)
   const search = useEngine()
+  const drawOn = useDrawings(drawings, onDrawings)
+  // Пометки к партии в упражнении подсказали бы ответ, поэтому там рисунки свои
+  const drawInPractice = useDrawings()
 
   useEffect(() => {
     if (evals) return
@@ -199,9 +207,9 @@ export function GameView({ game, book, evals: ready, strength, side, lines: save
             <Board fen={boardFen} orientation={orientation}
               lastMove={practice.move && practice.status !== 'wrong' ? parseUci(practice.move.uci) : previous}
               highlight={practice.hinted && !practice.move ? practice.best?.slice(0, 2) : undefined}
-              onMove={practice.status === 'try' || practice.status === 'wrong' ? practice.attempt : undefined} />
+              onMove={practice.status === 'try' || practice.status === 'wrong' ? practice.attempt : undefined} {...drawInPractice(boardFen)} />
           ) : (
-            <Board fen={boardFen} orientation={orientation} lastMove={shownMove} arrows={arrows} onMove={play}
+            <Board fen={boardFen} orientation={orientation} lastMove={shownMove} arrows={arrows} onMove={play} {...drawOn(boardFen)}
               mark={verdict && shownMove ? { square: shownMove.to, category: verdict.category } : undefined} />
           )}
           {player(orientation)}
@@ -220,6 +228,7 @@ export function GameView({ game, book, evals: ready, strength, side, lines: save
         <div className="panel-body">
           {tab === 'report' && report && (
             <ReportPanel game={game} report={report} names={names} onDeeper={strength === 'deep' ? undefined : onDeeper}
+              onDownload={() => downloadPgn([`${names.w} – ${names.b}`, game.date?.replaceAll('.??', '')].filter(Boolean).join(', '), annotatedPgn(game, evals!, report, lines.shown))}
               onJump={(category: Category, color: Color) => jumpTo((i) => report.verdicts[i].category === category && game.plies[i].color === color)} />
           )}
           {tab === 'report' && !report && (

@@ -632,8 +632,12 @@ progress::-moz-progress-bar { background: var(--go); }
 .tray button[aria-pressed='true'] { background: var(--picked); box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--text); }
 .tray img { width: 40px; }
 .editor .panel-body { display: grid; gap: 16px; }
-.field { display: grid; grid-template-columns: 88px auto auto; align-items: center; justify-content: start; }
+.field { display: grid; grid-template-columns: 100px auto auto; align-items: center; justify-content: start; }
 .field .icon-button { margin-left: 8px; }
+.castling { display: grid; gap: 4px; }
+.castling > div { display: grid; grid-template-columns: 12px 64px auto; align-items: center; gap: 12px; }
+.castling .switch { font-weight: 400; }
+.castling .switch:has(:disabled) { cursor: default; opacity: 0.4; }
 .issues { display: grid; gap: 8px; }
 .issues:empty { display: none; }
 .editor .button.primary { --height: 48px; }
@@ -643,6 +647,11 @@ progress::-moz-progress-bar { background: var(--go); }
 .fen { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding: 4px 4px 4px 12px; border-radius: 8px; background: var(--raised); font-size: 13px; line-height: 20px; }
 .fen span { flex: 1; min-width: 0; padding: 4px 0; overflow-wrap: anywhere; user-select: all; }
 .fen .icon-button:hover { background: var(--picked); }
+.fen input { flex: 1; min-width: 0; padding: 4px 0; border: 0; outline: 0; background: none; text-overflow: ellipsis; }
+.fen:has(input:focus-visible) { outline: 2px solid var(--text); outline-offset: 2px; }
+.fen:has(input[aria-invalid='true']) { outline-color: var(--red); }
+.editor .fen { margin-bottom: 0; }
+.editor .fen + .error { margin-top: 8px; }
 
 /* ---------- отклик: вниз сразу, обратно пружиной */
 

@@ -2,6 +2,7 @@ import type { Moment } from '../chess/moment.ts'
 import type { GameStats } from '../chess/stats.ts'
 import type { Color, PositionEval } from '../chess/types.ts'
 import type { Strength } from '../engine/analyze.ts'
+import type { Drawings } from '../ui/drawing.ts'
 import type { Variation } from '../ui/variation.ts'
 import { PREFIX, read, remove, write } from './storage.ts'
 import { changeSync, clearSync, markGone, syncState, touch } from './syncState.ts'
@@ -40,6 +41,7 @@ const INDEX = 'games'
 /** В аккаунте помещается больше: старые разборы уходят из браузера, но остаются в списке. */
 const LIMIT = { local: 200, account: 500 }
 const reviewKey = (id: string) => `game.${id}`
+const drawingsKey = (id: string) => `drawings.${id}`
 
 /** cyrb53: одна и та же партия всегда получает один и тот же адрес. */
 export function gameId(pgn: string): string {
@@ -92,10 +94,16 @@ export function getGame(id: string): FullGame | null {
   return entry && review ? { entry, review } : null
 }
 
-/** Убирает разбор из браузера. Строка в списке остаётся. */
-export function dropReview(id: string) {
+/** Освобождает место: разбор можно будет снова взять из аккаунта. Рисунков там нет, поэтому они остаются. */
+function unload(id: string) {
   session.delete(id)
   remove(reviewKey(id))
+}
+
+/** Убирает разбор из браузера. Строка в списке остаётся. */
+export function dropReview(id: string) {
+  unload(id)
+  remove(drawingsKey(id))
 }
 
 /** Кладёт партию в браузер, ничего не помечая для отправки. */
@@ -111,7 +119,8 @@ export function keepGame({ entry, review }: FullGame) {
   while (!write(reviewKey(entry.id), review) && older.length) {
     const { id } = older.pop()!
     if (read(reviewKey(id)) === null) continue
-    dropReview(id)
+    if (owner) unload(id)
+    else dropReview(id)
     freed.push(id)
   }
   if (owner && freed.length) changeSync((s) => freed.forEach((id) => delete s.have[id]))
@@ -137,6 +146,14 @@ export function setLines(id: string, lines: Variation[]) {
   session.set(id, { ...known, review })
   write(reviewKey(id), review)
   touch(id)
+}
+
+export const getDrawings = (id: string) => read<Drawings>(drawingsKey(id)) ?? undefined
+
+/** Стрелки и отмеченные поля живут только в этом браузере, в аккаунт не отправляются. */
+export function setDrawings(id: string, drawings: Drawings) {
+  if (Object.keys(drawings).length) write(drawingsKey(id), drawings)
+  else remove(drawingsKey(id))
 }
 
 export function deleteGame(id: string) {

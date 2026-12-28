@@ -223,6 +223,24 @@ describe('синхронизация с аккаунтом', () => {
     await a.syncGames(cloud)
     expect(cloud.rows.size).toBe(5)
   })
+  it('рисунки остаются, когда разбор уходит за место или обновляется, и пропадают вместе с партией', async () => {
+    const drawings = { fen: [{ from: 'e2', to: 'e4', paint: 'orange' as const }] }
+    const a = await device(6000)
+    a.claim('me')
+    a.saveGame(entry('1'), review({ pgn: 'x'.repeat(1500) }))
+    a.setDrawings('1', drawings)
+    await a.syncGames(cloud)
+    for (const id of ['2', '3', '4', '5']) a.saveGame(entry(id), review({ pgn: 'x'.repeat(1500) }))
+    expect(a.isStale('1')).toBe(true)
+    await a.openRemote(cloud, '1')
+    expect(a.getDrawings('1')).toEqual(drawings)
+    a.deleteGame('1')
+    expect(a.getDrawings('1')).toBeUndefined()
+
+    a.setDrawings('5', drawings)
+    a.clearGames()
+    expect([...a.data.keys()].filter((k) => k.includes('drawings'))).toEqual([])
+  })
 })
 
 describe('привязанные ники', () => {

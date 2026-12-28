@@ -11,12 +11,14 @@ interface Props {
   names: Record<Color, string>
   onJump: (category: Category, color: Color) => void
   onDeeper?: () => void
+  /** Скачать партию с оценками и вариантами */
+  onDownload: () => void
 }
 
 const PHASES: Phase[] = ['opening', 'middlegame', 'endgame']
 
 /** Табло: белые слева, чёрные справа, между ними то, что сравнивается. */
-export function ReportPanel({ game, report, names, onJump, onDeeper }: Props) {
+export function ReportPanel({ game, report, names, onJump, onDeeper, onDownload }: Props) {
   const { t } = useI18n()
   const [copied, setCopied] = useState(false)
   const sides = { w: report.white, b: report.black }
@@ -75,6 +77,7 @@ export function ReportPanel({ game, report, names, onJump, onDeeper }: Props) {
           setCopied(true)
           setTimeout(() => setCopied(false), 1500)
         }}>{copied ? t.review.copied : t.review.copyPgn}</button>
+        <button className="button" title={t.review.downloadHint} onClick={onDownload}>{t.review.downloadPgn}</button>
         {onDeeper && <button className="button" onClick={onDeeper}>{t.review.deeper}</button>}
       </div>
     </div>

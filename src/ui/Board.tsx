@@ -1,24 +1,17 @@
-import { useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { Chess, type Move } from 'chess.js'
 import type { Category, Color } from '../chess/types.ts'
 import { useI18n } from '../i18n/context.ts'
 import { Glyph } from './Badge.tsx'
+import { paintOf, toggle, type Drawing } from './drawing.ts'
 import { pieceUrl } from './pieces.ts'
+import { playMove } from './sound.ts'
 import { Squares } from './Squares.tsx'
 
 export interface Arrow {
   from: string
   to: string
   kind: 'better' | 'engine'
-}
-
-type Paint = 'orange' | 'red' | 'green' | 'blue'
-
-/** Стрелка или, если from и to совпадают, отмеченное поле. Рисует пользователь правой кнопкой. */
-interface Drawing {
-  from: string
-  to: string
-  paint: Paint
 }
 
 interface Props {
@@ -29,6 +22,8 @@ interface Props {
   arrows?: Arrow[]
   highlight?: string
   onMove?: (uci: string) => void
+  drawings: Drawing[]
+  onDraw: (drawings: Drawing[]) => void
 }
 
 interface Placed {
@@ -102,19 +97,7 @@ function arrowPath({ from, to }: { from: string; to: string }, orientation: Colo
     [[0.3, 0.08], [neck, 0.08], [neck, 0.22], [length - 0.05, 0], [neck, -0.22], [neck, -0.08], [0.3, -0.08]])
 }
 
-/** Цвета как на Chess.com: без клавиш стрелка оранжевая, а поле красное, с Ctrl наоборот. */
-function paintOf(e: PointerEvent, arrow: boolean): Paint {
-  if (e.shiftKey) return 'green'
-  if (e.altKey) return 'blue'
-  return e.ctrlKey === arrow ? 'red' : 'orange'
-}
-
-/** То же самое ещё раз стирает рисунок, другой цвет перекрашивает. */
-function toggle(drawings: Drawing[], next: Drawing): Drawing[] {
-  const old = drawings.find((d) => d.from === next.from && d.to === next.to)
-  const rest = drawings.filter((d) => d !== old)
-  return old?.paint === next.paint ? rest : [...rest, next]
-}
+const countPieces = (fen: string) => fen.split(' ')[0].replace(/[^a-z]/gi, '').length
 
 /** Правую кнопку могут отпустить и за доской, меню браузера не нужно и там. */
 function muteMenu() {
@@ -123,14 +106,13 @@ function muteMenu() {
   addEventListener('pointerup', () => setTimeout(() => removeEventListener('contextmenu', stop), 50), { once: true })
 }
 
-export function Board({ fen, orientation, lastMove, mark, arrows = [], highlight, onMove }: Props) {
+export function Board({ fen, orientation, lastMove, mark, arrows = [], highlight, onMove, drawings, onDraw }: Props) {
   const { t } = useI18n()
   const root = useRef<HTMLDivElement>(null)
   const [shown, setShown] = useState({ fen, pieces: reconcile([], fen) })
   const [selected, setSelected] = useState<string | null>(null)
   const [drag, setDrag] = useState<{ square: string; x: number; y: number; over: string | null; again: boolean } | null>(null)
   const [promotion, setPromotion] = useState<{ from: string; to: string } | null>(null)
-  const [drawings, setDrawings] = useState<Drawing[]>([])
   const [pencil, setPencil] = useState<Drawing | null>(null)
 
   if (shown.fen !== fen) {
@@ -138,9 +120,15 @@ export function Board({ fen, orientation, lastMove, mark, arrows = [], highlight
     setSelected(null)
     setDrag(null)
     setPromotion(null)
-    setDrawings([])
     setPencil(null)
   }
+
+  const heard = useRef(fen)
+  useEffect(() => {
+    if (heard.current === fen) return
+    playMove(countPieces(fen) < countPieces(heard.current))
+    heard.current = fen
+  }, [fen])
 
   const legal = useMemo<Move[]>(() => (onMove ? new Chess(fen).moves({ verbose: true }) : []), [fen, onMove])
   const checked = useMemo(() => {
@@ -182,14 +170,16 @@ export function Board({ fen, orientation, lastMove, mark, arrows = [], highlight
       muteMenu()
       return
     }
-    setDrawings([])
-    if (!onMove) return
     if (selected && selected !== square && tryMove(selected, square)) return
     if (movable.has(square)) {
       e.currentTarget.setPointerCapture(e.pointerId)
       setDrag({ square, x, y, over: square, again: selected === square })
       setSelected(square)
-    } else setSelected(null)
+      return
+    }
+    setSelected(null)
+    // Щелчок мимо своих фигур стирает рисунки. Сам ход их не трогает: они ждут возвращения к этой позиции.
+    if (drawings.length) onDraw([])
   }
 
   const move = (e: PointerEvent) => {
@@ -207,7 +197,7 @@ export function Board({ fen, orientation, lastMove, mark, arrows = [], highlight
     if (pencil) {
       const to = squareAt(e).square
       setPencil(null)
-      if (to) setDrawings(toggle(drawings, { from: pencil.from, to, paint: paintOf(e, to !== pencil.from) }))
+      if (to) onDraw(toggle(drawings, { from: pencil.from, to, paint: paintOf(e, to !== pencil.from) }))
     }
     if (!drag) return
     const { square } = squareAt(e)

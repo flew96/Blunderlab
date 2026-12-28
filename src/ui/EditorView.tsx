@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
-import { emptyGrid, gridFromFen, guessFlipped, orient, problems, toFen, type Grid } from '../chess/position.ts'
+import { emptyGrid, enPassantSquares, gridFromFen, guessFlipped, orient, parseFen, possibleCastling, problems, toFen, type Grid, type Position } from '../chess/position.ts'
 import type { Color } from '../chess/types.ts'
 import { useI18n } from '../i18n/context.ts'
 import type { Recognition } from '../vision/recognize.ts'
+import { CopyButton } from './CopyButton.tsx'
 import { Icon } from './Icon.tsx'
 import { pieceUrl } from './pieces.ts'
 import { Segmented } from './Segmented.tsx'
@@ -26,6 +27,9 @@ const DOUBT = 0.8
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR'
 const PIECES = ['k', 'q', 'r', 'b', 'n', 'p']
 
+/** Возможные рокировки, которые человек запретил */
+const forbidden = ({ board, castling }: Position) => [...possibleCastling(board)].filter((right) => !castling.includes(right)).join('')
+
 type Brush = string | 'erase' | null
 
 interface Drag {
@@ -43,6 +47,7 @@ export function EditorView({ input, onAnalyze }: Props) {
   const { t } = useI18n()
   const { recognition } = input
   const board = useRef<HTMLDivElement>(null)
+  const [given] = useState(() => (input.fen ? parseFen(input.fen) : null))
 
   // Доска хранится так, как видна: строка 0 — верх. У скриншота «Внизу» меняет только имена клеток, поэтому правки не теряются.
   const [grid, setGrid] = useState<Grid>(() => {
@@ -51,7 +56,9 @@ export function EditorView({ input, onAnalyze }: Props) {
     return orient(own, input.side === 'b')
   })
   const [bottom, setBottom] = useState<Color>(() => (recognition ? (guessFlipped(recognition.picture) ? 'b' : 'w') : (input.side ?? 'w')))
-  const [turn, setTurn] = useState<Color>(() => (input.fen?.split(' ')[1] === 'b' ? 'b' : 'w'))
+  const [turn, setTurn] = useState<Color>(given?.turn ?? 'w')
+  const [denied, setDenied] = useState(given ? forbidden(given) : '')
+  const [passed, setPassed] = useState(given?.enPassant ?? '')
   const [edited, setEdited] = useState<ReadonlySet<number>>(new Set())
   /** Доска повёрнута относительно картинки */
   const [turned, setTurned] = useState(false)
@@ -63,6 +70,11 @@ export function EditorView({ input, onAnalyze }: Props) {
   // С доски фигура поднимается сразу при нажатии. Если выбрана кисть или фигура из лотка, ждём сдвига: это может быть просто щелчок.
   const lifting = drag && (drag.moved || (drag.from !== null && !brush))
   const issues = problems(oriented, turn)
+  const possible = possibleCastling(oriented)
+  const castling = [...possible].filter((right) => !denied.includes(right)).join('')
+  const passable = enPassantSquares(oriented, turn)
+  const enPassant = passable.includes(passed) ? passed : ''
+  const fen = toFen(oriented, turn, castling, enPassant)
   const name = (i: number) => {
     const r = Math.floor(i / 8)
     const c = i % 8
@@ -91,6 +103,15 @@ export function EditorView({ input, onAnalyze }: Props) {
   const replace = (next: Grid) => {
     setGrid(next)
     setEdited(new Set(Array.from({ length: 64 }, (_, i) => i)))
+    setDenied('')
+    setPassed('')
+  }
+
+  const enter = (next: Position) => {
+    replace(orient(next.board, flipped))
+    setTurn(next.turn)
+    setDenied(forbidden(next))
+    setPassed(next.enPassant)
   }
 
   /** Показывает ту же позицию с другой стороны. */
@@ -209,19 +230,48 @@ export function EditorView({ input, onAnalyze }: Props) {
               options={[{ value: 'w', label: t.side.w }, { value: 'b', label: t.side.b }]} />
             <button className="icon-button" aria-label={t.controls.flip} title={t.controls.flip} onClick={flip}><Icon name="flip" /></button>
           </div>
+          <div className="field">
+            <span>{t.editor.castling}</span>
+            <div className="castling">
+              {(['w', 'b'] as const).map((c) => (
+                <div key={c}>
+                  <span className={`swatch ${c}`} />
+                  {(['k', 'q'] as const).map((side) => {
+                    const right = c === 'w' ? side.toUpperCase() : side
+                    const label = side === 'k' ? 'O-O' : 'O-O-O'
+                    return (
+                      <label key={side} className="switch">
+                        <input type="checkbox" aria-label={`${t.side[c]}, ${label}`} checked={castling.includes(right)} disabled={!possible.includes(right)}
+                          onChange={() => setDenied(denied.includes(right) ? denied.replace(right, '') : denied + right)} />
+                        <span>{label}</span>
+                      </label>
+                    )
+                  })}
+                </div>
+              ))}
+            </div>
+          </div>
+          {passable.length > 0 && (
+            <div className="field">
+              <span>{t.editor.enPassant}</span>
+              <Segmented label={t.editor.enPassant} value={enPassant} onChange={setPassed}
+                options={[{ value: '', label: t.editor.noEnPassant }, ...passable.map((s) => ({ value: s, label: s }))]} />
+            </div>
+          )}
           <ul className="issues">
             {recognition && !recognition.boardFound && <li>{t.editor.noGrid}</li>}
             {doubtful.length > 0 && <li>{t.editor.doubtful(doubtful.map(name).join(', '))}</li>}
             {issues.map((p) => <li key={p} className="error">{t.problems[p]}</li>)}
           </ul>
-          <button className="button primary" disabled={issues.length > 0} onClick={() => onAnalyze(toFen(oriented, turn), bottom)}>{t.editor.analyze}</button>
+          <button className="button primary" disabled={issues.length > 0} onClick={() => onAnalyze(fen, bottom)}>{t.editor.analyze}</button>
           <div className="text-actions">
             {recognition && (
-              <button className="link" onClick={() => { setGrid(recognition.picture); setEdited(new Set()); setTurned(false); setBottom(guessFlipped(recognition.picture) ? 'b' : 'w') }}>{t.editor.reset}</button>
+              <button className="link" onClick={() => { setGrid(recognition.picture); setEdited(new Set()); setTurned(false); setDenied(''); setPassed(''); setBottom(guessFlipped(recognition.picture) ? 'b' : 'w') }}>{t.editor.reset}</button>
             )}
             <button className="link" onClick={() => replace(orient(gridFromFen(START), flipped))}>{t.editor.initial}</button>
             <button className="link" onClick={() => replace(emptyGrid())}>{t.editor.clear}</button>
           </div>
+          <FenField fen={fen} onEnter={enter} />
           {recognition && (
             <figure className="original">
               <img ref={original} alt="" />
@@ -231,5 +281,30 @@ export function EditorView({ input, onAnalyze }: Props) {
         </div>
       </section>
     </main>
+  )
+}
+
+/** FEN позиции на доске. Его можно скопировать или заменить своим. */
+function FenField({ fen, onEnter }: { fen: string; onEnter: (position: Position) => void }) {
+  const { t } = useI18n()
+  /** Пока текст набирают, он может отличаться от FEN доски. Как только доска меняется, он устарел. */
+  const [draft, setDraft] = useState<{ text: string; fen: string; bad: boolean } | null>(null)
+  const typed = draft?.fen === fen ? draft : null
+
+  const type = (text: string) => {
+    const next = parseFen(text)
+    setDraft({ text, fen: next ? toFen(next.board, next.turn, next.castling, next.enPassant) : fen, bad: !next })
+    if (next) onEnter(next)
+  }
+
+  return (
+    <div>
+      <div className="fen">
+        <input aria-label="FEN" value={typed?.text ?? fen} onChange={(e) => type(e.target.value)} onFocus={(e) => e.target.select()} onBlur={() => setDraft(null)}
+          aria-invalid={typed?.bad} autoCapitalize="none" autoComplete="off" spellCheck={false} />
+        <CopyButton text={fen} label={t.position.copyFen} />
+      </div>
+      {typed?.bad && <p className="error" role="alert">{t.editor.badFen}</p>}
+    </div>
   )
 }

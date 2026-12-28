@@ -7,7 +7,7 @@ import { gameStats } from './chess/stats.ts'
 import type { Color, OpeningBook } from './chess/types.ts'
 import type { Strength } from './engine/analyze.ts'
 import { useI18n, type Lang } from './i18n/context.ts'
-import { getGame, gameId, saveGame, setLines } from './store/library.ts'
+import { getDrawings, getGame, gameId, saveGame, setDrawings, setLines } from './store/library.ts'
 import { listProfiles } from './store/profiles.ts'
 import { ALL_GAMES, sideOf } from './store/stats.ts'
 import { read, write } from './store/storage.ts'
@@ -223,6 +223,7 @@ function SavedGameView({ id, book, missing, onDeeper }: {
   const { status } = useAccount()
   const [saved, setSaved] = useState(() => (isStale(id) ? null : getGame(id)))
   const [searched, setSearched] = useState(false)
+  const [drawings] = useState(() => getDrawings(id))
   const game = useMemo(() => (saved ? parseGame(saved.review.pgn) : null), [saved])
 
   // В браузере разбора нет или он устарел: берём из аккаунта, а без интернета показываем то, что есть.
@@ -247,6 +248,7 @@ function SavedGameView({ id, book, missing, onDeeper }: {
         ...entry, savedAt: Date.now(), accuracy: { w: report.white.accuracy, b: report.black.accuracy }, moment: keyMoment(game, report, entry.side), stats: gameStats(report),
       }, { pgn: review.pgn, evals, lines: getGame(id)?.review.lines })}
       lines={review.lines} onLines={(lines) => setLines(id, lines)}
+      drawings={drawings} onDrawings={(all) => setDrawings(id, all)}
       onDeeper={() => onDeeper(review.pgn, entry.side)} />
   )
 }

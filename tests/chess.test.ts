@@ -1,8 +1,9 @@
 import { Chess } from 'chess.js'
 import { describe, expect, it } from 'vitest'
 import { explain } from '../src/chess/explain.ts'
+import { annotatedPgn } from '../src/chess/export.ts'
 import { ImportError, parseGame, splitPgn } from '../src/chess/pgn.ts'
-import { gridFromFen, guessFlipped, orient, problems, toFen } from '../src/chess/position.ts'
+import { enPassantSquares, gridFromFen, guessFlipped, orient, parseFen, problems, toFen } from '../src/chess/position.ts'
 import { buildReport, terminalEval } from '../src/chess/report.ts'
 import { formatScore, gameAccuracy, moveAccuracy, winPercent } from '../src/chess/score.ts'
 import { exchangeGain, sacrifice } from '../src/chess/see.ts'
@@ -14,6 +15,7 @@ import { en } from '../src/i18n/en.ts'
 import { keyMoment } from '../src/chess/moment.ts'
 import { ru } from '../src/i18n/ru.ts'
 import { judgeLine } from '../src/chess/judge.ts'
+import { toggle, type Drawing } from '../src/ui/drawing.ts'
 import { linePlies, playMove, removeLine, type Lines } from '../src/ui/variation.ts'
 import demos from './fixtures/analyses.json'
 
@@ -156,6 +158,25 @@ describe('позиция со скриншота (из img2fen)', () => {
     expect(problems(gridFromFen('4k3/4R3/8/8/8/8/8/4K3'), 'w')).toEqual(['waitingInCheck'])
     expect(problems(gridFromFen('P3k3/8/8/8/8/8/8/4K3'), 'w')).toEqual(['pawnRank'])
   })
+  it('рокировка и взятие на проходе из FEN не теряются', () => {
+    const passant = 'rnbqkbnr/ppp1pppp/8/8/3pP3/8/PPPP1PPP/RNBQKBNR b Kq e3 0 1'
+    const { board, turn, castling, enPassant } = parseFen(passant)!
+    expect(toFen(board, turn, castling, enPassant)).toBe(passant)
+  })
+  it('невозможные права из FEN отбрасывает, а без них считает рокировку возможной', () => {
+    expect(parseFen('4k2r/8/8/8/8/8/8/R3K3 w KQkq e6 0 1')).toMatchObject({ castling: 'Qk', enPassant: '' })
+    expect(parseFen('4k2r/8/8/8/8/8/8/R3K3 w - - 0 1')!.castling).toBe('')
+    expect(parseFen(start)).toMatchObject({ turn: 'w', castling: 'KQkq' })
+  })
+  it('не принимает за FEN другой текст', () => {
+    for (const text of ['', '1. e4 e5', '8/8/8/8/8/8/8', '9/8/8/8/8/8/8/8', '8/8/8/8/8/8/8/7 w', `${start} x`]) expect(parseFen(text)).toBeNull()
+  })
+  it('взятие на проходе: нужна своя пешка рядом и свободный путь за чужой', () => {
+    expect(enPassantSquares(gridFromFen('4k3/8/8/2PpP2p/8/8/8/4K3'), 'w')).toEqual(['d6'])
+    expect(enPassantSquares(gridFromFen('4k3/3r4/8/2PpP3/8/8/8/4K3'), 'w')).toEqual([])
+    expect(enPassantSquares(gridFromFen('4k3/8/8/8/pP6/8/8/4K3'), 'b')).toEqual(['b3'])
+    expect(enPassantSquares(gridFromFen('4k3/8/8/8/pP6/8/8/4K3'), 'w')).toEqual([])
+  })
 })
 
 it('линия движка нумеруется с хода чёрных', () => {
@@ -210,4 +231,45 @@ describe('варианты человека', () => {
     const shallow = { ...evals[1], depth: 5 }
     expect(judgeLine(game, 0, line, (_, k) => [evals[0], shallow, evals[1]][k], report, book).verdicts.filter(Boolean)).toEqual([])
   })
+})
+
+describe('PGN с разбором', () => {
+  it('читается обратно: те же ходы и теги', () => {
+    for (const key of Object.keys(demos) as (keyof typeof demos)[]) {
+      const { game, evals, report } = review(key)
+      const again = parseGame(annotatedPgn(game, evals, report, []))
+      expect(again.plies.map((p) => p.after)).toEqual(game.plies.map((p) => p.after))
+      expect(again).toMatchObject({ white: game.white, black: game.black, result: game.result, date: game.date })
+    }
+  })
+  it('у каждого хода оценка, у ошибок знак, у мата оценки нет', () => {
+    const { game, evals, report } = review('morphy')
+    const pgn = annotatedPgn(game, evals, report, [])
+    expect(pgn).toMatch(/16\. Qb8\+ \$3 \{\[%eval #1\]\}/)
+    expect(pgn).toMatch(/17\. Rd8# 1-0\n$/)
+  })
+  const game = parseGame('[White "A"]\n\n{начало} 1. e4 {[%eval 0.9] [%clk 0:03:00] смело} e5 {[%clk 0:02:58]} 2. Nf3 *')
+  const evals: PositionEval[] = [20, 30, 25, -40].map((cp) => ({ depth: 10, lines: [{ score: { cp }, pv: [] }] }))
+  const report = buildReport(game, evals, {})
+  const branch = (anchor: number, fen: string, moves: string[]) => ({ anchor, plies: linePlies({ anchor, fen, moves }) })
+  it('сохраняет часы и комментарии, а старую оценку заменяет', () => {
+    expect(annotatedPgn(game, evals, report, [])).toContain('{начало} 1. e4 {[%eval 0.30] [%clk 0:03:00] смело} 1... e5 {[%eval 0.25] [%clk 0:02:58]} 2. Nf3')
+  })
+  it('ветка стоит после хода, который заменяет, а после конца партии уходит в комментарий', () => {
+    const pgn = annotatedPgn(game, evals, report, [
+      branch(1, game.plies[0].after, ['c7c5', 'g1f3']),
+      branch(3, game.plies[2].after, ['b8c6', 'f1b5']),
+    ])
+    expect(pgn).toContain('(1... c5 2. Nf3) 2. Nf3')
+    expect(pgn).toMatch(/\{\[%eval -0\.40\] 2\.\.\. Nc6 3\. Bb5\} \*/)
+    expect(parseGame(pgn).plies.map((p) => p.san)).toEqual(['e4', 'e5', 'Nf3'])
+  })
+})
+
+it('рисунок: повтор стирает, другой цвет перекрашивает', () => {
+  const arrow: Drawing = { from: 'e2', to: 'e4', paint: 'orange' }
+  const square: Drawing = { from: 'e4', to: 'e4', paint: 'red' }
+  expect(toggle(toggle([], arrow), square)).toEqual([arrow, square])
+  expect(toggle([arrow, square], arrow)).toEqual([square])
+  expect(toggle([arrow], { ...arrow, paint: 'green' })).toEqual([{ ...arrow, paint: 'green' }])
 })

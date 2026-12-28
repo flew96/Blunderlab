@@ -16,6 +16,8 @@ const PATHS = {
   user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M5 20a7 7 0 0 1 14 0',
   plus: 'M12 5v14M5 12h14',
   erase: 'M6 6l12 12M18 6L6 18',
+  sound: 'M4 10v4h4l5 4V6l-5 4zM16 9.5a4 4 0 0 1 0 5M18.5 7a7.5 7.5 0 0 1 0 10',
+  mute: 'M4 10v4h4l5 4V6l-5 4zM16.5 10l4 4M20.5 10l-4 4',
 } as const
 
 export function Icon({ name, size = 18 }: { name: keyof typeof PATHS; size?: number }) {

@@ -8,9 +8,11 @@ import { Badge } from './Badge.tsx'
 import { Board, type Arrow } from './Board.tsx'
 import { Branch } from './Branch.tsx'
 import { Controls } from './Controls.tsx'
+import { CopyButton } from './CopyButton.tsx'
+import { downloadPgn } from './download.ts'
+import { useDrawings } from './drawing.ts'
 import { EngineLines } from './EngineLines.tsx'
 import { EvalBar } from './EvalBar.tsx'
-import { Icon } from './Icon.tsx'
 import { moveLabel } from './format.ts'
 import { useEngine } from './useEngine.ts'
 import { useLines } from './useLines.ts'
@@ -37,9 +39,9 @@ export function PositionView({ fen: start, side, book, onEdit }: Props) {
   const [game] = useState<Game>(() => ({ white: '', black: '', result: '*', startFen: start, plies: [], pgn: '' }))
   const [orientation, setOrientation] = useState<Color>(side)
   const [engineOn, setEngineOn] = useState(true)
-  const [copied, setCopied] = useState(false)
   const [recent, setRecent] = useState(0)
   const search = useEngine()
+  const drawOn = useDrawings()
 
   const lines = useLines({ game, evals: NO_EVALS, book, ply: 0, search, live: engineOn })
   const { fen, move, evaluation, verdict } = lines
@@ -58,18 +60,12 @@ export function PositionView({ fen: start, side, book, onEdit }: Props) {
   const chess = new Chess(fen)
   const over = chess.isCheckmate() ? t.position.over.checkmate : chess.isStalemate() ? t.position.over.stalemate : chess.isInsufficientMaterial() ? t.position.over.draw : null
 
-  const download = () => {
-    const url = URL.createObjectURL(new Blob([toPgn(start, line.map((p) => p.uci))], { type: 'application/x-chess-pgn' }))
-    Object.assign(document.createElement('a'), { href: url, download: 'position.pgn' }).click()
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
-  }
-
   return (
     <main className="review position">
       <section className="stage">
         <EvalBar score={evaluation?.lines[0].score} orientation={orientation} />
         <div className="stage-board">
-          <Board fen={fen} orientation={orientation} lastMove={move} arrows={arrows} onMove={(uci) => lines.play(uci)}
+          <Board fen={fen} orientation={orientation} lastMove={move} arrows={arrows} onMove={(uci) => lines.play(uci)} {...drawOn(fen)}
             mark={move && verdict ? { square: move.to, category: verdict.category } : undefined} />
         </div>
       </section>
@@ -93,15 +89,11 @@ export function PositionView({ fen: start, side, book, onEdit }: Props) {
           )}
           <div className="fen">
             <span>{fen}</span>
-            <button className="icon-button" aria-label={copied ? t.review.copied : t.position.copyFen} title={copied ? t.review.copied : t.position.copyFen} onClick={async () => {
-              await navigator.clipboard.writeText(fen)
-              setCopied(true)
-              setTimeout(() => setCopied(false), 1500)
-            }}><Icon name={copied ? 'check' : 'copy'} /></button>
+            <CopyButton text={fen} label={t.position.copyFen} />
           </div>
           <div className="button-grid">
             <button className="button" onClick={onEdit}>{t.position.edit}</button>
-            <button className="button" onClick={download}>{t.position.downloadPgn}</button>
+            <button className="button" onClick={() => downloadPgn('position', toPgn(start, line.map((p) => p.uci)))}>{t.position.downloadPgn}</button>
             <a className="button" target="_blank" rel="noreferrer"
               href={`https://lichess.org/analysis/${fen.replaceAll(' ', '_')}${orientation === 'b' ? '?color=black' : ''}`}>{t.position.openLichess}</a>
             <a className="button" target="_blank" rel="noreferrer"

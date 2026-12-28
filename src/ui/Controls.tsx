@@ -1,5 +1,6 @@
 import { useI18n } from '../i18n/context.ts'
 import { Icon } from './Icon.tsx'
+import { useSound } from './sound.ts'
 import { useKeys } from './useKeys.ts'
 
 export interface Navigation {
@@ -23,6 +24,8 @@ const KEYS: Record<string, keyof Navigation> = {
 
 export function Controls({ nav, disabled, noErrors }: { nav: Navigation; disabled?: boolean; noErrors?: boolean }) {
   const { t } = useI18n()
+  const [sound, toggleSound] = useSound()
+  const soundLabel = sound ? t.controls.soundOff : t.controls.soundOn
 
   useKeys((e) => {
     const action = e.code === 'KeyF' ? 'flip' : KEYS[e.key]
@@ -50,6 +53,7 @@ export function Controls({ nav, disabled, noErrors }: { nav: Navigation; disable
         </>
       )}
       {button('flip')}
+      <button aria-label={soundLabel} title={soundLabel} onClick={toggleSound}><Icon name={sound ? 'sound' : 'mute'} /></button>
     </div>
   )
 }

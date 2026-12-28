@@ -54,11 +54,46 @@ export function possibleCastling(board: Grid): string {
   return rights
 }
 
-export function toFen(board: Grid, turn: Color, castling = possibleCastling(board)): string {
+/** Поля, где возможно взятие на проходе: пешка соперника могла только что перепрыгнуть через них. */
+export function enPassantSquares(board: Grid, turn: Color): string[] {
+  const [own, other] = turn === 'w' ? ['P', 'p'] : ['p', 'P']
+  const row = turn === 'w' ? 3 : 4
+  const back = turn === 'w' ? -1 : 1
+  return board[row].flatMap((ch, c) =>
+    ch === other && (board[row][c - 1] === own || board[row][c + 1] === own) && !board[row + back][c] && !board[row + 2 * back][c]
+      ? ['abcdefgh'[c] + (turn === 'w' ? 6 : 3)]
+      : [],
+  )
+}
+
+export interface Position {
+  board: Grid
+  turn: Color
+  /** Только те права, которые возможны при такой расстановке */
+  castling: string
+  enPassant: string
+}
+
+/** Разбирает FEN. Всё после расстановки может отсутствовать. null, если это не FEN. */
+export function parseFen(text: string): Position | null {
+  const [placement, turn = 'w', castling, enPassant = '-'] = text.trim().split(/\s+/)
+  const board = gridFromFen(placement)
+  if (!/^[pnbrqk1-8/]+$/i.test(placement) || board.length !== 8 || board.some((row) => row.length !== 8)) return null
+  if (turn !== 'w' && turn !== 'b') return null
+  const possible = possibleCastling(board)
+  return {
+    board,
+    turn,
+    castling: castling === undefined ? possible : [...possible].filter((right) => castling.includes(right)).join(''),
+    enPassant: enPassantSquares(board, turn).includes(enPassant) ? enPassant : '',
+  }
+}
+
+export function toFen(board: Grid, turn: Color, castling = possibleCastling(board), enPassant = ''): string {
   const placement = board
     .map((row) => row.map((ch) => ch || '1').join('').replace(/1+/g, (ones) => String(ones.length)))
     .join('/')
-  return `${placement} ${turn} ${castling || '-'} - 0 1`
+  return `${placement} ${turn} ${castling || '-'} ${enPassant || '-'} 0 1`
 }
 
 function attacked(board: Grid, row: number, col: number, byWhite: boolean): boolean {
