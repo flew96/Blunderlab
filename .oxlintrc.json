@@ -16,6 +16,8 @@
   },
   "ignorePatterns": [
     "public/**",
-    "dist/**"
+    "dist/**",
+    "playwright-report/**",
+    "test-results/**"
   ]
 }
