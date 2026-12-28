@@ -4,7 +4,7 @@ import { gameId } from '../store/library.ts'
 import { listProfiles, subscribeProfiles } from '../store/profiles.ts'
 import { outcomeOf } from '../store/stats.ts'
 import { keepSiteGames, loadSiteGames, saveSiteGames, type SiteGame } from '../store/siteGames.ts'
-import { fetchGames, fetchPlayer, type GameSummary, type Page, type Site } from './sites.ts'
+import { PAUSE, fetchGames, fetchPlayer, type GameSummary, type Page, type Player, type Site } from './sites.ts'
 
 /** Партии игрока с сайта. Между посещениями хранятся в браузере, поэтому скачиваем только недостающие. */
 export interface History {
@@ -12,6 +12,8 @@ export interface History {
   games: SiteGame[]
   /** Сколько партий у игрока всего */
   total?: number
+  /** Рейтинги игрока на момент последней проверки */
+  ratings?: Player['ratings']
   busy: boolean
   /** Загружены и самые старые */
   done: boolean
@@ -22,6 +24,8 @@ export interface History {
   restored?: boolean
   /** С открытия страницы проверили, нет ли новых */
   fresh?: boolean
+  /** Когда в последний раз начали искать новые */
+  checked?: number
   older?: Page['next']
 }
 
@@ -59,12 +63,20 @@ subscribeProfiles(forgetUnlinked)
 // Прошлый раз страницу могли закрыть раньше, чем партии удалились.
 if (typeof window !== 'undefined') forgetUnlinked()
 
+interface Options {
+  /** Поискать новые, даже если с открытия страницы уже искали */
+  again?: boolean
+  /** Об ошибке не говорить: человек ничего не просил */
+  quiet?: boolean
+}
+
 /** Загружает партии игрока: сначала из браузера, потом новые, потом старые, пока не наберётся count. */
-export async function loadHistory(site: Site, name: string, count: number, book: OpeningBook): Promise<void> {
+export async function loadHistory(site: Site, name: string, count: number, book: OpeningBook, { again = false, quiet = false }: Options = {}): Promise<void> {
   const key = keyOf(site, name)
   const before = getHistory(site, name)
-  if (before.busy || (before.fresh && (before.done || before.games.length >= count))) return
+  if (before.busy || (before.fresh && !again && (before.done || before.games.length >= count))) return
 
+  const checking = again || !before.fresh
   let state = before
   /** Ник могли отвязать, пока ждали ответа. */
   const dropped = () => state !== before && histories.get(key) !== state
@@ -90,7 +102,7 @@ export async function loadHistory(site: Site, name: string, count: number, book:
     return !dropped()
   }
 
-  set({ busy: true, error: undefined, wanted: count })
+  set({ busy: true, error: undefined, wanted: count, ...(checking && { checked: Date.now() }) })
   try {
     if (!state.restored) {
       const { games, ...about } = await loadSiteGames(key)
@@ -98,11 +110,13 @@ export async function loadHistory(site: Site, name: string, count: number, book:
       set({ games: games.sort((a, b) => b.playedAt - a.playedAt), ...about, restored: true })
     }
     // Общее число только для подписи. Не ответили — сойдёт и прошлое.
-    const player = await fetchPlayer(site, name).catch(() => undefined)
+    const player = await fetchPlayer(site, name, again).catch(() => undefined)
     if (dropped()) return
-    set({ total: player?.games ?? state.total })
+    set({ total: player?.games ?? state.total, ratings: player?.ratings ?? state.ratings })
 
-    if (!state.fresh && state.games.length) {
+    // Раньше партий не было совсем, а теперь могли появиться: ищем как в первый раз.
+    if (checking && !state.games.length) set({ done: false, older: undefined })
+    if (checking && state.games.length) {
       // От старых к новым: если загрузка оборвётся, пропуска не будет.
       let next: Page['next'] = () => fetchGames(site, name, BATCH, { since: state.games[0].playedAt })
       while (next) {
@@ -124,11 +138,17 @@ export async function loadHistory(site: Site, name: string, count: number, book:
       if (!(await add(page.games, { older: page.next, done: !page.next }))) return
     }
   } catch (error) {
-    if (!dropped()) set({ error })
+    if (!dropped()) set({ error: quiet ? before.error : error })
   } finally {
     if (!dropped()) set({ busy: false })
   }
 }
 
-/** Повторяет то, на чём загрузка оборвалась. */
-export const retryHistory = (site: Site, name: string, book: OpeningBook) => loadHistory(site, name, getHistory(site, name).wanted, book)
+/** Ищет новые партии и продолжает то, на чём загрузка оборвалась. */
+export const refreshHistory = (site: Site, name: string, book: OpeningBook) => loadHistory(site, name, getHistory(site, name).wanted, book, { again: true })
+
+/** Ищет новые партии сама, но не чаще раза в минуту. */
+export async function checkHistory(site: Site, name: string, book: OpeningBook): Promise<void> {
+  const { checked = 0, wanted } = getHistory(site, name)
+  if (Date.now() - checked >= PAUSE) await loadHistory(site, name, wanted, book, { again: true, quiet: true })
+}

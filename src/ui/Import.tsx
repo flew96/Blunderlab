@@ -3,7 +3,7 @@ import { Chess } from 'chess.js'
 import { ImportError, parseGame, splitPgn } from '../chess/pgn.ts'
 import type { Color } from '../chess/types.ts'
 import { useI18n } from '../i18n/context.ts'
-import { SITES, SITE_NAMES, fetchByLink, fetchLatest, type GameSummary, type Page, type Site } from '../sources/sites.ts'
+import { PAUSE, SITES, SITE_NAMES, fetchByLink, fetchLatest, type GameSummary, type Page, type Site } from '../sources/sites.ts'
 import { listProfiles } from '../store/profiles.ts'
 import { read, write } from '../store/storage.ts'
 import { pgnDate, resultLabel } from './format.ts'
@@ -11,6 +11,7 @@ import { GameRow } from './GameRow.tsx'
 import { Icon } from './Icon.tsx'
 import { Segmented } from './Segmented.tsx'
 import { useErrorText } from './useErrorText.ts'
+import { useReturn } from './useReturn.ts'
 
 interface Props {
   onGame: (pgn: string, side?: Color) => void
@@ -96,9 +97,13 @@ function SiteGames({ site, onGame }: { site: Site; onGame: Props['onGame'] }) {
   const [busy, setBusy] = useState(() => user.trim() !== '')
   const [error, setError] = useState<unknown>(null)
   const input = useRef<HTMLInputElement>(null)
+  /** Чьи партии в списке */
   const remembered = useRef(user.trim())
+  /** Когда последний раз спрашивали новые партии и какой это был запрос по счёту */
+  const asked = useRef({ at: 0, turn: 0 })
 
   const load = async (request: () => Promise<Page>, before: GameSummary[]) => {
+    asked.current.turn++
     setBusy(true)
     setError(null)
     try {
@@ -116,6 +121,7 @@ function SiteGames({ site, onGame }: { site: Site; onGame: Props['onGame'] }) {
   useEffect(() => {
     const name = remembered.current
     if (!name) return
+    asked.current.at = Date.now()
     let stale = false
     fetchLatest(site, name)
       .then((page) => {
@@ -128,11 +134,31 @@ function SiteGames({ site, onGame }: { site: Site; onGame: Props['onGame'] }) {
     return () => { stale = true }
   }, [site])
 
+  // Вернулись после новой партии: добавляем её в список. Не вышло — молчим, человек ничего не просил.
+  useReturn(async () => {
+    const name = remembered.current
+    if (!name || busy || Date.now() - asked.current.at < PAUSE) return
+    asked.current.at = Date.now()
+    const turn = ++asked.current.turn
+    const page = await fetchLatest(site, name).catch(() => null)
+    // Пока ждали, список могли открыть заново или продолжить.
+    if (!page || turn !== asked.current.turn) return
+    const known = new Set(games.map((g) => g.id))
+    const added = page.games.filter((g) => !known.has(g.id))
+    setError(null)
+    if (added.length < page.games.length) return setGames([...added, ...games])
+    // Со старым списком не пересеклось: между ними может быть пропуск, начинаем сначала.
+    setGames(page.games)
+    setNext(() => page.next)
+  })
+
   const submit = (e: FormEvent) => {
     e.preventDefault()
     const name = user.trim()
     if (!name) return input.current?.focus()
     if (busy) return
+    remembered.current = name
+    asked.current.at = Date.now()
     write(`user.${site}`, name)
     setGames([])
     setNext(undefined)

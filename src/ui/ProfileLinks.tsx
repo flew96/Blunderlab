@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
 import { useI18n } from '../i18n/context.ts'
+import { getHistory, historyVersion, subscribeHistory } from '../sources/history.ts'
 import { SITES, SITE_NAMES, fetchPlayer, type Player, type Site } from '../sources/sites.ts'
 import { listProfiles, setProfile, subscribeProfiles } from '../store/profiles.ts'
 import { read } from '../store/storage.ts'
@@ -24,6 +25,9 @@ function ProfileRow({ site, name }: { site: Site; name?: string }) {
   const [error, setError] = useState<unknown>(null)
   const input = useRef<HTMLInputElement>(null)
   const known = player?.name === name
+  // После новой партии рейтинг другой: берём оттуда же, откуда статистика рядом.
+  useSyncExternalStore(subscribeHistory, historyVersion)
+  const ratings = (name && getHistory(site, name).ratings) || (known && player?.ratings) || []
 
   // Рейтинги только для справки: если сайт не ответил, показываем один ник.
   useEffect(() => {
@@ -39,8 +43,8 @@ function ProfileRow({ site, name }: { site: Site; name?: string }) {
         <span className="muted">{SITE_NAMES[site]}</span>
         <strong>{name}</strong>
         <button className="link" onClick={() => setProfile(site, null)} aria-label={`${t.profiles.unlink} ${name}, ${SITE_NAMES[site]}`}>{t.profiles.unlink}</button>
-        {known && !!player?.ratings.length && (
-          <p className="profile-ratings">{player.ratings.map((r) => <span key={r.speed}>{t.speed[r.speed]} <b>{r.rating}</b></span>)}</p>
+        {ratings.length > 0 && (
+          <p className="profile-ratings">{ratings.map((r) => <span key={r.speed}>{t.speed[r.speed]} <b>{r.rating}</b></span>)}</p>
         )}
       </li>
     )

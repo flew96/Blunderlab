@@ -105,6 +105,8 @@ export const en: Messages = {
     recent: (n, total) => `last ${n.toLocaleString('en')} of ${total.toLocaleString('en')} games`,
     loading: 'Loading games…',
     more: 'Load older games',
+    refresh: 'Refresh',
+    delayed: 'New Chess.com games can take up to half an hour to arrive',
     since: (date) => `Not all games before ${date} are loaded`,
     speed: 'Time control',
     anySpeed: 'Any time control',

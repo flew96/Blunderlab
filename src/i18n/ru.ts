@@ -148,6 +148,8 @@ export const ru = {
     recent: (n: number, total: number) => `последние ${n.toLocaleString('ru')} из ${total.toLocaleString('ru')} ${plural(total, 'партии', 'партий', 'партий')}`,
     loading: 'Загружаю партии…',
     more: 'Загрузить партии постарше',
+    refresh: 'Обновить',
+    delayed: 'Новые партии с Chess.com иногда приходят с опозданием до получаса',
     since: (date: string) => `Партии до ${date} загружены не все`,
     speed: 'Контроль времени',
     anySpeed: 'Любой контроль',

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import type { OpeningBook } from '../chess/types.ts'
-import { getHistory, historyVersion, loadHistory, retryHistory, subscribeHistory } from '../sources/history.ts'
+import { checkHistory, getHistory, historyVersion, loadHistory, refreshHistory, subscribeHistory } from '../sources/history.ts'
 import type { Site } from '../sources/sites.ts'
 import type { listProfiles } from '../store/profiles.ts'
+import { useReturn } from './useReturn.ts'
 
 /** Сразу берём последние партии, старые по кнопке: у активного игрока их десятки тысяч. */
 const FIRST = 200
@@ -13,15 +14,21 @@ export function useHistory(profiles: ReturnType<typeof listProfiles>, book: Open
   const version = useSyncExternalStore(subscribeHistory, historyVersion)
   const linked = useMemo(() => Object.entries(profiles) as [Site, string][], [profiles])
 
+  const check = useCallback(() => {
+    for (const [site, name] of linked) void checkHistory(site, name, book)
+  }, [linked, book])
   useEffect(() => {
     for (const [site, name] of linked) void loadHistory(site, name, FIRST, book)
-  }, [linked, book])
+    // Страницу могли открыть не первый раз, а партии загрузить давно.
+    check()
+  }, [linked, book, check])
+  useReturn(check)
 
   const more = useCallback(() => {
     for (const [site, name] of linked) void loadHistory(site, name, getHistory(site, name).games.length + MORE, book)
   }, [linked, book])
-  const retry = useCallback(() => {
-    for (const [site, name] of linked) void retryHistory(site, name, book)
+  const refresh = useCallback(() => {
+    for (const [site, name] of linked) void refreshHistory(site, name, book)
   }, [linked, book])
 
   const state = useMemo(() => {
@@ -41,5 +48,5 @@ export function useHistory(profiles: ReturnType<typeof listProfiles>, book: Open
     // Сами партии лежат вне React, об их изменении говорит version.
     // oxlint-disable-next-line react/exhaustive-deps
   }, [linked, version])
-  return { ...state, more, retry }
+  return { ...state, more, refresh }
 }

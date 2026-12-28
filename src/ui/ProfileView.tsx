@@ -91,7 +91,7 @@ function Stats({ book, onOpen, filter, onFilter }: Omit<Props, 'signIn'>) {
           options={(Object.keys(DAYS) as Filter['period'][]).map((p) => ({ value: p, label: t.stats.periods[p] }))} />
       </div>
       <div className="stats-column">
-        <ResultsCard results={results} history={history} filtered={filtered} covered={history.since <= from}>
+        <ResultsCard results={results} history={history} delayed={!!profiles.chesscom} filtered={filtered} covered={history.since <= from}>
           {online && !filtered && history.total > history.games.length ? t.stats.recent(history.games.length, history.total) : t.stats.games(results.all.games)}
         </ResultsCard>
         <RatingCard games={games} />
@@ -111,9 +111,11 @@ function Stats({ book, onOpen, filter, onFilter }: Omit<Props, 'signIn'>) {
 
 const capital = (s: string) => s[0].toUpperCase() + s.slice(1)
 
-function ResultsCard({ results: { all, ...sides }, history, filtered, covered, children }: {
+function ResultsCard({ results: { all, ...sides }, history, delayed, filtered, covered, children }: {
   results: Results
   history: ReturnType<typeof useHistory>
+  /** Среди сайтов есть Chess.com, а он отдаёт новые партии не сразу */
+  delayed: boolean
   filtered: boolean
   /** Все партии выбранного периода уже загружены */
   covered: boolean
@@ -153,12 +155,13 @@ function ResultsCard({ results: { all, ...sides }, history, filtered, covered, c
       )}
       {history.error !== undefined && <p className="error" role="alert">{errorText(history.error)}</p>}
       {!all.games && !history.busy && (filtered || history.done) && <p className="muted">{filtered ? t.stats.noneFiltered : t.stats.empty}</p>}
-      {history.busy ? <p className="muted" role="status">{t.stats.loading}</p> : history.error !== undefined ? <button className="button" onClick={history.retry}>{t.review.retry}</button> : !covered && (
-        <>
-          {filtered && <p className="muted">{t.stats.since(shortDate(history.since, t.locale))}</p>}
-          <button className="button" onClick={history.more}>{t.stats.more}</button>
-        </>
-      )}
+      <p className="visually-hidden" role="status">{history.busy && t.stats.loading}</p>
+      {filtered && !covered && !history.busy && history.error === undefined && <p className="muted">{t.stats.since(shortDate(history.since, t.locale))}</p>}
+      <div className="row">
+        <button className="button" disabled={history.busy} onClick={history.refresh}>{history.busy ? t.stats.loading : history.error === undefined ? t.stats.refresh : t.review.retry}</button>
+        {!covered && history.error === undefined && <button className="button" disabled={history.busy} onClick={history.more}>{t.stats.more}</button>}
+      </div>
+      {delayed && <p className="muted">{t.stats.delayed}</p>}
     </section>
   )
 }

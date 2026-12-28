@@ -51,6 +51,8 @@ async function request(url: string, site: Site, user: string, accept: string): P
 }
 
 const PAGE = 25
+/** Чаще сами новые партии не ищем: у сайтов ограничено число запросов. */
+export const PAUSE = 60_000
 
 interface ChesscomGame {
   url: string
@@ -235,15 +237,19 @@ async function lichessPlayer(user: string): Promise<Player> {
 /** Сайты ограничивают число запросов, и этот лимит общий с загрузкой партий: до перезагрузки страницы не спрашиваем дважды. */
 const players = new Map<string, Promise<Player>>()
 
-/** Принимает ник или ссылку на профиль. */
-export function fetchPlayer(site: Site, text: string): Promise<Player> {
+/** Принимает ник или ссылку на профиль. again — спросить сайт заново, даже если уже знаем. */
+export function fetchPlayer(site: Site, text: string, again = false): Promise<Player> {
   const user = text.trim().replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').at(-1)!.replace(/^@/, '')
   const key = `${site} ${user.toLowerCase()}`
   const known = players.get(key)
-  if (known) return known
+  if (known && !again) return known
   const player = site === 'chesscom' ? chesscomPlayer(user) : lichessPlayer(user)
   players.set(key, player)
-  player.catch(() => players.delete(key))
+  player.catch(() => {
+    // Прошлый ответ лучше, чем никакого.
+    if (known) players.set(key, known)
+    else players.delete(key)
+  })
   return player
 }
 

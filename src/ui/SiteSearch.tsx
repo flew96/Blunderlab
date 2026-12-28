@@ -64,7 +64,7 @@ export function SiteSearch({ query, profiles, book, saved, onGame }: Props) {
       {history.busy ? <p className="muted">{t.stats.loading}</p> : !history.done && (
         <>
           <p className="muted">{t.home.searched(history.games.length, history.total)}</p>
-          <button className="button" onClick={history.error === undefined ? history.more : history.retry}>{history.error === undefined ? t.stats.more : t.review.retry}</button>
+          <button className="button" onClick={history.error === undefined ? history.more : history.refresh}>{history.error === undefined ? t.stats.more : t.review.retry}</button>
         </>
       )}
     </div>
