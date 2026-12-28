@@ -12,6 +12,15 @@ export interface Arrow {
   kind: 'better' | 'engine'
 }
 
+type Paint = 'orange' | 'red' | 'green' | 'blue'
+
+/** Стрелка или, если from и to совпадают, отмеченное поле. Рисует пользователь правой кнопкой. */
+interface Drawing {
+  from: string
+  to: string
+  paint: Paint
+}
+
 interface Props {
   fen: string
   orientation: Color
@@ -76,15 +85,42 @@ const at = (square: string, orientation: Color): CSSProperties => {
   return { transform: `translate(${(x - 0.5) * 100}%, ${(y - 0.5) * 100}%)` }
 }
 
-function arrowPath(arrow: Arrow, orientation: Color): string {
-  const [x1, y1] = center(arrow.from, orientation)
-  const [x2, y2] = center(arrow.to, orientation)
-  const length = Math.hypot(x2 - x1, y2 - y1)
-  const [ux, uy] = [(x2 - x1) / length, (y2 - y1) / length]
-  const p = (along: number, side: number) =>
-    `${(x1 + ux * along - uy * side).toFixed(3)} ${(y1 + uy * along + ux * side).toFixed(3)}`
+function arrowPath({ from, to }: { from: string; to: string }, orientation: Color): string {
+  const [x1, y1] = center(from, orientation)
+  const [x2, y2] = center(to, orientation)
+  const [dx, dy] = [x2 - x1, y2 - y1]
+  const draw = ([ux, uy]: number[], [vx, vy]: number[], outline: number[][]) =>
+    `M${outline.map(([u, v]) => `${(x1 + ux * u + vx * v).toFixed(3)} ${(y1 + uy * u + vy * v).toFixed(3)}`).join('L')}Z`
+  // Ход коня рисуется углом: две клетки прямо и одна вбок
+  if (Math.abs(dx * dy) === 2) {
+    const [along, aside] = Math.abs(dx) === 2 ? [[dx / 2, 0], [0, dy]] : [[0, dy / 2], [dx, 0]]
+    return draw(along, aside, [[0.3, -0.08], [2.08, -0.08], [2.08, 0.58], [2.22, 0.58], [2, 0.95], [1.78, 0.58], [1.92, 0.58], [1.92, 0.08], [0.3, 0.08]])
+  }
+  const length = Math.hypot(dx, dy)
   const neck = length - 0.42
-  return `M${p(0.3, 0.08)}L${p(neck, 0.08)}L${p(neck, 0.22)}L${p(length - 0.05, 0)}L${p(neck, -0.22)}L${p(neck, -0.08)}L${p(0.3, -0.08)}Z`
+  return draw([dx / length, dy / length], [-dy / length, dx / length],
+    [[0.3, 0.08], [neck, 0.08], [neck, 0.22], [length - 0.05, 0], [neck, -0.22], [neck, -0.08], [0.3, -0.08]])
+}
+
+/** Цвета как на Chess.com: без клавиш стрелка оранжевая, а поле красное, с Ctrl наоборот. */
+function paintOf(e: PointerEvent, arrow: boolean): Paint {
+  if (e.shiftKey) return 'green'
+  if (e.altKey) return 'blue'
+  return e.ctrlKey === arrow ? 'red' : 'orange'
+}
+
+/** То же самое ещё раз стирает рисунок, другой цвет перекрашивает. */
+function toggle(drawings: Drawing[], next: Drawing): Drawing[] {
+  const old = drawings.find((d) => d.from === next.from && d.to === next.to)
+  const rest = drawings.filter((d) => d !== old)
+  return old?.paint === next.paint ? rest : [...rest, next]
+}
+
+/** Правую кнопку могут отпустить и за доской, меню браузера не нужно и там. */
+function muteMenu() {
+  const stop = (e: Event) => e.preventDefault()
+  addEventListener('contextmenu', stop)
+  addEventListener('pointerup', () => setTimeout(() => removeEventListener('contextmenu', stop), 50), { once: true })
 }
 
 export function Board({ fen, orientation, lastMove, mark, arrows = [], highlight, onMove }: Props) {
@@ -94,12 +130,16 @@ export function Board({ fen, orientation, lastMove, mark, arrows = [], highlight
   const [selected, setSelected] = useState<string | null>(null)
   const [drag, setDrag] = useState<{ square: string; x: number; y: number; over: string | null; again: boolean } | null>(null)
   const [promotion, setPromotion] = useState<{ from: string; to: string } | null>(null)
+  const [drawings, setDrawings] = useState<Drawing[]>([])
+  const [pencil, setPencil] = useState<Drawing | null>(null)
 
   if (shown.fen !== fen) {
     setShown({ fen, pieces: reconcile(shown.pieces, fen) })
     setSelected(null)
     setDrag(null)
     setPromotion(null)
+    setDrawings([])
+    setPencil(null)
   }
 
   const legal = useMemo<Move[]>(() => (onMove ? new Chess(fen).moves({ verbose: true }) : []), [fen, onMove])
@@ -133,9 +173,17 @@ export function Board({ fen, orientation, lastMove, mark, arrows = [], highlight
   }
 
   const down = (e: PointerEvent) => {
-    if (!onMove || promotion || e.button > 0) return
+    if (promotion || e.button === 1) return
     const { square, x, y } = squareAt(e)
     if (!square) return
+    if (e.button === 2) {
+      e.currentTarget.setPointerCapture(e.pointerId)
+      setPencil({ from: square, to: square, paint: paintOf(e, false) })
+      muteMenu()
+      return
+    }
+    setDrawings([])
+    if (!onMove) return
     if (selected && selected !== square && tryMove(selected, square)) return
     if (movable.has(square)) {
       e.currentTarget.setPointerCapture(e.pointerId)
@@ -145,12 +193,22 @@ export function Board({ fen, orientation, lastMove, mark, arrows = [], highlight
   }
 
   const move = (e: PointerEvent) => {
+    if (pencil) {
+      // За краем доски стрелки нет: отпустить там значит передумать
+      const to = squareAt(e).square ?? ''
+      setPencil({ ...pencil, to, paint: paintOf(e, to !== pencil.from) })
+    }
     if (!drag) return
     const { x, y, square } = squareAt(e)
     setDrag({ ...drag, x, y, over: square, again: drag.again && square === drag.square })
   }
 
   const up = (e: PointerEvent) => {
+    if (pencil) {
+      const to = squareAt(e).square
+      setPencil(null)
+      if (to) setDrawings(toggle(drawings, { from: pencil.from, to, paint: paintOf(e, to !== pencil.from) }))
+    }
     if (!drag) return
     const { square } = squareAt(e)
     setDrag(null)
@@ -160,10 +218,11 @@ export function Board({ fen, orientation, lastMove, mark, arrows = [], highlight
 
   const label = `${t.board[orientation === 'w' ? 'white' : 'black']}. FEN ${fen}`
   const [markX, markY] = mark ? center(mark.square, orientation) : [0, 0]
+  const drawn = pencil?.to ? [...drawings.filter((d) => d.from !== pencil.from || d.to !== pencil.to), pencil] : drawings
 
   return (
     <div className={`board ${onMove ? 'playable' : ''} ${drag ? 'dragging' : ''}`} ref={root} onPointerDown={down} onPointerMove={move} onPointerUp={up}
-      onPointerCancel={() => setDrag(null)} role="img" aria-label={label}>
+      onPointerCancel={() => { setDrag(null); setPencil(null) }} onContextMenu={(e) => e.preventDefault()} role="img" aria-label={label}>
       <Squares />
       {lastMove && [lastMove.from, lastMove.to].map((s) => (
         <div key={s} className={`square last ${mark ? `cat-${mark.category}` : ''}`} style={at(s, orientation)} />
@@ -172,6 +231,7 @@ export function Board({ fen, orientation, lastMove, mark, arrows = [], highlight
       {selected && <div className="square selected" style={at(selected, orientation)} />}
       {drag?.over && drag.over !== drag.square && <div className="square over" style={at(drag.over, orientation)} />}
       {checked && <div className="square check" style={at(checked, orientation)} />}
+      {drawn.map((d) => d.from === d.to && <div key={d.from} className={`square drawn ${d.paint}`} style={at(d.from, orientation)} />)}
       {[...FILES].map((f, i) => (
         <span key={f} className={`coord file ${(orientation === 'w' ? i : 7 - i) % 2 ? 'on-light' : 'on-dark'}`}
           style={{ left: `${((orientation === 'w' ? i : 7 - i) + 1) * 12.5}%` }}>{f}</span>
@@ -192,6 +252,7 @@ export function Board({ fen, orientation, lastMove, mark, arrows = [], highlight
       ))}
       <svg className="overlay" viewBox="0 0 8 8" aria-hidden="true">
         {arrows.map((a) => <path key={a.kind + a.from + a.to} className={`arrow ${a.kind}`} d={arrowPath(a, orientation)} />)}
+        {drawn.map((d) => d.from !== d.to && <path key={d.from + d.to} className={`arrow drawn ${d.paint}`} d={arrowPath(d, orientation)} />)}
       </svg>
       {mark && (
         <span className={`badge on-board cat-${mark.category}`} style={{ left: `${Math.min(97, (markX + 0.42) * 12.5)}%`, top: `${Math.max(3, (markY - 0.42) * 12.5)}%` }}>

@@ -1,6 +1,6 @@
-import { useEffect } from 'react'
 import { useI18n } from '../i18n/context.ts'
 import { Icon } from './Icon.tsx'
+import { useKeys } from './useKeys.ts'
 
 export interface Navigation {
   first: () => void
@@ -24,17 +24,11 @@ const KEYS: Record<string, keyof Navigation> = {
 export function Controls({ nav, disabled, noErrors }: { nav: Navigation; disabled?: boolean; noErrors?: boolean }) {
   const { t } = useI18n()
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement
-      if (e.ctrlKey || e.metaKey || e.altKey || el.closest('input:not([type=checkbox]), textarea, select')) return
-      const action = e.code === 'KeyF' ? 'flip' : KEYS[e.key]
-      if (!action || (disabled && action !== 'flip')) return
-      e.preventDefault()
-      nav[action]?.()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+  useKeys((e) => {
+    const action = e.code === 'KeyF' ? 'flip' : KEYS[e.key]
+    if (!action || (disabled && action !== 'flip')) return
+    e.preventDefault()
+    nav[action]?.()
   })
 
   const button = (name: 'first' | 'prev' | 'next' | 'last' | 'flip') => (

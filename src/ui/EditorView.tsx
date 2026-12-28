@@ -7,6 +7,7 @@ import { Icon } from './Icon.tsx'
 import { pieceUrl } from './pieces.ts'
 import { Segmented } from './Segmented.tsx'
 import { Squares } from './Squares.tsx'
+import { useKeys } from './useKeys.ts'
 
 export interface EditorInput {
   /** Меняется с каждой новой картинкой, чтобы редактор начал заново */
@@ -32,6 +33,9 @@ interface Drag {
   from: number | null
   x: number
   y: number
+  /** Где нажали: от этой точки считается, сдвинулась ли фигура */
+  startX: number
+  startY: number
   moved: boolean
 }
 
@@ -40,7 +44,7 @@ export function EditorView({ input, onAnalyze }: Props) {
   const { recognition } = input
   const board = useRef<HTMLDivElement>(null)
 
-  // Доска хранится в координатах картинки: строка 0 — верх. Тогда смена «Внизу» не теряет правки.
+  // Доска хранится так, как видна: строка 0 — верх. У скриншота «Внизу» меняет только имена клеток, поэтому правки не теряются.
   const [grid, setGrid] = useState<Grid>(() => {
     if (recognition) return recognition.picture
     const own = gridFromFen(input.fen ?? START)
@@ -49,6 +53,8 @@ export function EditorView({ input, onAnalyze }: Props) {
   const [bottom, setBottom] = useState<Color>(() => (recognition ? (guessFlipped(recognition.picture) ? 'b' : 'w') : (input.side ?? 'w')))
   const [turn, setTurn] = useState<Color>(() => (input.fen?.split(' ')[1] === 'b' ? 'b' : 'w'))
   const [edited, setEdited] = useState<ReadonlySet<number>>(new Set())
+  /** Доска повёрнута относительно картинки */
+  const [turned, setTurned] = useState(false)
   const [brush, setBrush] = useState<Brush>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
 
@@ -62,7 +68,10 @@ export function EditorView({ input, onAnalyze }: Props) {
     const c = i % 8
     return 'abcdefgh'[flipped ? 7 - c : c] + (flipped ? r + 1 : 8 - r)
   }
-  const doubtful = recognition ? recognition.confidence.flat().flatMap((p, i) => (p < DOUBT && !edited.has(i) ? [i] : [])) : []
+  const doubtful = recognition ? recognition.confidence.flat().flatMap((p, k) => {
+    const i = turned ? 63 - k : k
+    return p < DOUBT && !edited.has(i) ? [i] : []
+  }) : []
 
   const original = useRef<HTMLImageElement>(null)
   useEffect(() => {
@@ -84,6 +93,16 @@ export function EditorView({ input, onAnalyze }: Props) {
     setEdited(new Set(Array.from({ length: 64 }, (_, i) => i)))
   }
 
+  /** Показывает ту же позицию с другой стороны. */
+  const flip = () => {
+    setDrag(null)
+    setGrid(orient(grid, true))
+    setEdited(new Set([...edited].map((i) => 63 - i)))
+    setTurned(!turned)
+    setBottom(flipped ? 'w' : 'b')
+  }
+  useKeys((e) => { if (e.code === 'KeyF') flip() })
+
   const locate = (e: PointerEvent) => {
     const rect = board.current!.getBoundingClientRect()
     const x = ((e.clientX - rect.left) / rect.width) * 8
@@ -97,13 +116,13 @@ export function EditorView({ input, onAnalyze }: Props) {
     e.preventDefault()
     e.currentTarget.setPointerCapture(e.pointerId)
     const { x, y } = locate(e)
-    setDrag({ letter, from, x, y, moved: false })
+    setDrag({ letter, from, x, y, startX: x, startY: y, moved: false })
   }
 
   const move = (e: PointerEvent) => {
     if (!drag) return
     const { x, y } = locate(e)
-    setDrag({ ...drag, x, y, moved: drag.moved || Math.hypot(x - drag.x, y - drag.y) > 0.12 })
+    setDrag({ ...drag, x, y, moved: drag.moved || Math.hypot(x - drag.startX, y - drag.startY) > 0.12 })
   }
 
   const drop = (e: PointerEvent) => {
@@ -186,7 +205,9 @@ export function EditorView({ input, onAnalyze }: Props) {
           </div>
           <div className="field">
             <span>{t.editor.bottom}</span>
-            <Segmented label={t.editor.bottom} value={bottom} onChange={setBottom} options={[{ value: 'w', label: t.side.w }, { value: 'b', label: t.side.b }]} />
+            <Segmented label={t.editor.bottom} value={bottom} onChange={(side) => (recognition ? setBottom(side) : side !== bottom && flip())}
+              options={[{ value: 'w', label: t.side.w }, { value: 'b', label: t.side.b }]} />
+            <button className="icon-button" aria-label={t.controls.flip} title={t.controls.flip} onClick={flip}><Icon name="flip" /></button>
           </div>
           <ul className="issues">
             {recognition && !recognition.boardFound && <li>{t.editor.noGrid}</li>}
@@ -196,7 +217,7 @@ export function EditorView({ input, onAnalyze }: Props) {
           <button className="button primary" disabled={issues.length > 0} onClick={() => onAnalyze(toFen(oriented, turn), bottom)}>{t.editor.analyze}</button>
           <div className="text-actions">
             {recognition && (
-              <button className="link" onClick={() => { setGrid(recognition.picture); setEdited(new Set()); setBottom(guessFlipped(recognition.picture) ? 'b' : 'w') }}>{t.editor.reset}</button>
+              <button className="link" onClick={() => { setGrid(recognition.picture); setEdited(new Set()); setTurned(false); setBottom(guessFlipped(recognition.picture) ? 'b' : 'w') }}>{t.editor.reset}</button>
             )}
             <button className="link" onClick={() => replace(orient(gridFromFen(START), flipped))}>{t.editor.initial}</button>
             <button className="link" onClick={() => replace(emptyGrid())}>{t.editor.clear}</button>

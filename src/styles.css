@@ -446,6 +446,13 @@ footer p { margin: 8px 0 0; }
 .overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
 .arrow.better { fill: #3f8a2c; opacity: 0.86; }
 .arrow.engine { fill: #1f4fa3; opacity: 0.7; }
+/* рисунки правой кнопкой */
+.drawn.orange { --paint: #ffaa00; }
+.drawn.red { --paint: #f04f3c; }
+.drawn.green { --paint: #8fc62f; }
+.drawn.blue { --paint: #35b5f2; }
+.square.drawn { background: color-mix(in srgb, var(--paint) 80%, transparent); }
+.arrow.drawn { fill: var(--paint); opacity: 0.85; }
 
 /* Один значок везде: на доске, в отчёте, в списке партий и на графике */
 .badge { display: inline-grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--c); color: #fff; font-size: 13px; font-weight: 700; line-height: 1; }
@@ -625,7 +632,8 @@ progress::-moz-progress-bar { background: var(--go); }
 .tray button[aria-pressed='true'] { background: var(--picked); box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--text); }
 .tray img { width: 40px; }
 .editor .panel-body { display: grid; gap: 16px; }
-.field { display: grid; grid-template-columns: 88px auto; align-items: center; justify-content: start; }
+.field { display: grid; grid-template-columns: 88px auto auto; align-items: center; justify-content: start; }
+.field .icon-button { margin-left: 8px; }
 .issues { display: grid; gap: 8px; }
 .issues:empty { display: none; }
 .editor .button.primary { --height: 48px; }
