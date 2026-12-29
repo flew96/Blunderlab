@@ -13,7 +13,7 @@ import { downloadPgn } from './download.ts'
 import { useDrawings } from './drawing.ts'
 import { EngineLines } from './EngineLines.tsx'
 import { EvalBar } from './EvalBar.tsx'
-import { moveLabel } from './format.ts'
+import { moveLabel, playUrl } from './format.ts'
 import { useEngine } from './useEngine.ts'
 import { useLines } from './useLines.ts'
 
@@ -93,6 +93,7 @@ export function PositionView({ fen: start, side, book, onEdit }: Props) {
           </div>
           <div className="button-grid">
             <button className="button" onClick={onEdit}>{t.position.edit}</button>
+            {!over && <a className="button" href={playUrl(fen, orientation)}>{t.play.open}</a>}
             <button className="button" onClick={() => downloadPgn('position', toPgn(start, line.map((p) => p.uci)))}>{t.position.downloadPgn}</button>
             <a className="button" target="_blank" rel="noreferrer"
               href={`https://lichess.org/analysis/${fen.replaceAll(' ', '_')}${orientation === 'b' ? '?color=black' : ''}`}>{t.position.openLichess}</a>

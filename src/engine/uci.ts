@@ -16,6 +16,14 @@ export interface Limits {
   time?: number
 }
 
+/** Как играет движок-соперник. Без elo — в полную силу */
+export interface Skill {
+  elo?: number
+  depth?: number
+  /** Время на ход, мс */
+  time: number
+}
+
 export interface SearchOptions {
   /** Забыть прошлые поиски: ответ зависит только от позиции, а не от того, что движок считал раньше */
   fresh?: boolean
@@ -82,13 +90,36 @@ export class Engine {
 
   /** Отменённый поиск освобождает очередь сразу: не начинается, а если уже идёт, прерывается. */
   search(fen: string, limits: Limits, options: SearchOptions = {}): Promise<PositionEval> {
-    const { signal } = options
+    return this.enqueue(() => this.run(fen, limits, options), options.signal)
+  }
+
+  /** Ход соперника заданной силы. Для оценок нужен другой движок: этот играет вполсилы. */
+  play(fen: string, { elo, depth, time }: Skill, signal?: AbortSignal): Promise<string> {
+    return this.enqueue(async () => {
+      if (this.closed) throw new EngineClosed('Движок остановлен')
+      this.transport.send(`setoption name UCI_LimitStrength value ${elo !== undefined}`)
+      if (elo !== undefined) this.transport.send(`setoption name UCI_Elo value ${elo}`)
+      this.searching = true
+      const finished = this.expect((l) => l.startsWith('bestmove'))
+      this.transport.send(`position fen ${fen}`)
+      this.transport.send(`go${depth ? ` depth ${depth}` : ''} movetime ${time}`)
+      try {
+        const move = (await finished).split(' ')[1]
+        if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(move)) throw new Error('Движок не нашёл хода')
+        return move
+      } finally {
+        this.searching = false
+      }
+    }, signal)
+  }
+
+  private enqueue<T>(work: () => Promise<T>, signal?: AbortSignal): Promise<T> {
     const run = this.queue.then(async () => {
       signal?.throwIfAborted()
       const stop = () => this.stop()
       signal?.addEventListener('abort', stop)
       try {
-        return await this.run(fen, limits, options)
+        return await work()
       } finally {
         signal?.removeEventListener('abort', stop)
       }

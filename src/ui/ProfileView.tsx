@@ -12,6 +12,7 @@ import { DAYS, gamesOf, playedAt, qualityOf, ratingPools, resultsOf, type Filter
 import { AccountCard, Entrance, NewPassword } from './Account.tsx'
 import { AccuracyChart } from './AccuracyChart.tsx'
 import { Badge } from './Badge.tsx'
+import { BatchCard } from './BatchCard.tsx'
 import { dayTime, openingUrl, shortDate } from './format.ts'
 import { RatingChart } from './RatingChart.tsx'
 import { Select } from './Select.tsx'
@@ -96,6 +97,7 @@ function Stats({ book, onOpen, filter, onFilter }: Omit<Props, 'signIn'>) {
         <ResultsCard results={results} history={history} delayed={!!profiles.chesscom} filtered={filtered} covered={history.since <= from}>
           {online && !filtered && history.total > history.games.length ? t.stats.recent(history.games.length, history.total) : t.stats.games(results.all.games)}
         </ResultsCard>
+        <BatchCard games={games} book={book} />
         <RatingCard games={games} />
         {quality ? <QualityCard quality={quality} onOpen={onOpen} /> : (
           <section className="panel stats-card">
@@ -236,6 +238,7 @@ function WeakSpots({ weak: { games, errors, reasons } }: { weak: Weak }) {
             </button>
             {opened === reason && (
               <ul className="examples">
+                <li><a className="link" href={`#/puzzles/${reason}`}>{t.puzzles.train}</a></li>
                 {examples.slice(0, EXAMPLES).map((e) => (
                   <li key={`${e.id} ${e.ply}`}><a className="link" href={`#/game/${e.id}/${e.ply}`}>{t.stats.example(e.opponent || '?', Math.ceil(e.ply / 2))}</a> <span className="muted">{shortDate(e.at, t.locale)}</span></li>
                 ))}

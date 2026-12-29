@@ -2,6 +2,7 @@ import type { SupabaseClient, User } from '@supabase/supabase-js'
 import type { FullGame } from '../store/library.ts'
 import type { Profiles, RemoteProfiles } from '../store/profiles.ts'
 import type { Remote } from '../store/sync.ts'
+import type { RemoteMarks } from '../store/training.ts'
 import { AccountError, toProblem } from './errors.ts'
 
 const TABLE = 'games'
@@ -40,6 +41,23 @@ export function supabaseRemote(client: SupabaseClient, userId: string): Remote {
     },
     async remove(id) {
       const { error } = await client.from(TABLE).delete().eq('id', id)
+      if (error) fail(error)
+    },
+  }
+}
+
+/** Ответы базы, в которой ещё нет таблицы: от PostgREST и от самого Postgres. */
+const NO_TABLE = ['PGRST205', '42P01']
+
+export function supabaseMarks(client: SupabaseClient, userId: string): RemoteMarks {
+  return {
+    async load() {
+      const { data, error } = await client.from('progress').select('marks').maybeSingle()
+      if (error) return NO_TABLE.includes(error.code) ? null : fail(error)
+      return data?.marks ?? {}
+    },
+    async save(marks) {
+      const { error } = await client.from('progress').upsert({ user_id: userId, marks })
       if (error) fail(error)
     },
   }

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Chess } from 'chess.js'
+import { useAccount } from '../account/account.ts'
 import { commonMoves, dueOf, isDue, linesOf, ownerOf, variationOf, type Marks, type Repertoire, type TrainingLine } from '../chess/training.ts'
 import type { Color, OpeningBook, OpeningTree } from '../chess/types.ts'
 import { useI18n } from '../i18n/context.ts'
@@ -14,28 +15,12 @@ import { useDrawings } from './drawing.ts'
 import { ALL_LINES, openingUrl } from './format.ts'
 import { MiniBoard } from './MiniBoard.tsx'
 import { Segmented } from './Segmented.tsx'
+import { useRepertoire } from './useRepertoire.ts'
 
 const REVIEW = 'review'
 const PAGE = 24
 const OWN = 6
 const SIDES = ['w', 'b'] as const
-
-let loaded: Repertoire | undefined
-
-/** Варианты весят немало, поэтому загружаются только здесь. null — загрузить не вышло. */
-function useRepertoire(): Repertoire | null | undefined {
-  const [all, setAll] = useState<Repertoire | null | undefined>(loaded)
-  useEffect(() => {
-    if (loaded) return
-    let left = false
-    import('../data/lines.json').then((m) => {
-      loaded = m.default as unknown as Repertoire
-      if (!left) setAll(loaded)
-    }, () => { if (!left) setAll(null) })
-    return () => { left = true }
-  }, [])
-  return all
-}
 
 const fenAfter = (moves: string[]) => {
   const chess = new Chess()
@@ -92,6 +77,7 @@ interface Entry {
 function List({ all }: { all: Repertoire }) {
   const { t } = useI18n()
   const marks = useSyncExternalStore(subscribeMarks, listMarks)
+  const unsaved = useAccount().status === 'out'
   const [query, setQuery] = useState('')
   const [limit, setLimit] = useState(PAGE)
   const [now] = useState(Date.now)
@@ -125,7 +111,7 @@ function List({ all }: { all: Repertoire }) {
     <main className="openings">
       <header>
         <h1>{t.openings.title}</h1>
-        <p className="muted">{t.openings.how} {t.openings.local}</p>
+        <p className="muted">{t.openings.how} {unsaved && t.openings.local}</p>
       </header>
       {due > 0 && (
         <section className="panel due">

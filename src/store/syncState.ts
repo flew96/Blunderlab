@@ -34,9 +34,11 @@ export function forget(s: SyncState, id: string) {
   delete s.dirty[id]
 }
 
-let onEdit = () => {}
-export const whenEdited = (run: () => void) => { onEdit = run }
-export const edited = () => onEdit()
+/** Через сколько после правки отправлять её в аккаунт */
+const SOON = 2000
+let onEdit: (delay: number) => void = () => {}
+export const whenEdited = (run: (delay: number) => void) => { onEdit = run }
+export const edited = (delay = SOON) => onEdit(delay)
 
 /** Партию изменили в этом браузере. */
 export function touch(id: string) {
@@ -46,7 +48,7 @@ export function touch(id: string) {
     // Правили устаревшую копию: пусть это выглядит как расхождение, тогда версии сольются, а не затрут друг друга.
     if (s.revs[id] && s.have[id]) s.revs[id] = s.have[id]
   })
-  onEdit()
+  edited()
 }
 
 /** Партию удалили в этом браузере. */
@@ -57,5 +59,5 @@ export function markGone(id: string) {
     forget(s, id)
     if (revs[id]) s.gone.push(id)
   })
-  onEdit()
+  edited()
 }

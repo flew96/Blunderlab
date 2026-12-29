@@ -2,11 +2,12 @@ import { terminalEval } from '../chess/report.ts'
 import type { Game, PositionEval } from '../chess/types.ts'
 import type { Engine, Limits } from './uci.ts'
 
-export type Strength = 'normal' | 'deep'
+export type Strength = 'fast' | 'normal' | 'deep'
 
 // Повторный разбор должен давать те же оценки, поэтому работу ограничивают nodes.
 // Время только страхует: на очень слабом устройстве партия иначе считалась бы слишком долго.
 export const STRENGTHS: Record<Strength, Limits> = {
+  fast: { depth: 14, lines: 2, nodes: 400_000, time: 5_000 },
   normal: { depth: 18, lines: 2, nodes: 1_500_000, time: 15_000 },
   deep: { depth: 22, lines: 2, nodes: 6_000_000, time: 45_000 },
 }

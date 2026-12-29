@@ -4,9 +4,10 @@ import { clearGames, type FullGame } from '../store/library.ts'
 import { clearProfiles, syncProfiles } from '../store/profiles.ts'
 import { claim, openRemote, pending, syncGames } from '../store/sync.ts'
 import { whenEdited } from '../store/syncState.ts'
+import { clearMarks, pendingMarks, syncMarks, unsentMarks } from '../store/training.ts'
 import { SESSION_KEY, getClient } from './client.ts'
 import { AccountError, toProblem, type Problem } from './errors.ts'
-import { supabaseProfiles, supabaseRemote } from './remote.ts'
+import { supabaseMarks, supabaseProfiles, supabaseRemote } from './remote.ts'
 
 export type Notice = 'confirmed' | 'linkExpired' | 'sessionEnded' | 'passwordChanged' | 'deleted'
 
@@ -84,7 +85,7 @@ async function call<T extends { error: unknown }>(run: (client: SupabaseClient) 
 
 /** Запускается один раз при открытии сайта. */
 export function startAccount() {
-  whenEdited(() => scheduleSync(2000))
+  whenEdited(scheduleSync)
   window.addEventListener('online', () => (state.status === 'in' ? void syncNow() : void resume()))
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && Date.now() - lastSync > 60_000) void syncNow()
@@ -161,18 +162,19 @@ export async function changePassword(password: string) {
 export async function signOut(force = false) {
   if (!force) {
     await syncNow()
-    if (pending()) throw new AccountError('unsaved')
+    if (pending() || pendingMarks()) throw new AccountError('unsaved')
   }
-  await exit()
+  await exit(force)
 }
 
 export async function deleteAccount() {
   await call(async (c) => c.rpc('delete_account'))
-  await exit()
+  await exit(true)
   set({ notice: 'deleted' })
 }
 
-async function exit() {
+/** all — убрать из браузера и прогресс, который аккаунт не сохранил. */
+async function exit(all: boolean) {
   leaving = true
   clearTimeout(timer)
   try {
@@ -182,6 +184,7 @@ async function exit() {
     leave()
     clearGames()
     clearProfiles()
+    if (all || !unsentMarks()) clearMarks()
     leaving = false
   }
 }
@@ -215,6 +218,8 @@ export function syncNow(): Promise<void> {
         again = false
         await exclusive(async () => {
           await syncProfiles(supabaseProfiles(await connect()))
+          // Раньше партий: у них может кончиться место, а прогресс от этого страдать не должен.
+          await syncMarks(supabaseMarks(await connect(), state.id!))
           await syncGames(await remote())
         })
       } while (again)

@@ -48,6 +48,33 @@ test('новая партия появляется сама, пока стран
   expect(site.asked).toBe(3)
 })
 
+test('последние партии разбираются в фоне, с паузой и переходом на другую страницу', async ({ page }) => {
+  test.setTimeout(90_000)
+  const site = await chesscom(page)
+  site.ends = [NOW - 60 * MINUTE, NOW - 50 * MINUTE, NOW - 40 * MINUTE]
+  await page.goto('/')
+  await page.evaluate(() => localStorage.setItem('blunderlab.profiles', JSON.stringify({ names: { chesscom: 'me' }, unsent: {} })))
+  await page.goto('/#/profile')
+  await page.reload()
+
+  const card = page.locator('.batch')
+  await expect(card).toContainText('не разобраны 3')
+  await card.getByRole('radio', { name: 'Быстрый' }).click()
+  await card.getByRole('button', { name: 'Разобрать 3 партии' }).click()
+  await card.getByRole('button', { name: 'Пауза' }).click()
+  await expect(card.getByRole('button', { name: 'Продолжить' })).toBeVisible()
+  await card.getByRole('button', { name: 'Продолжить' }).click()
+  await page.getByRole('link', { name: 'Дебюты', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Тренировка дебютов' })).toBeVisible()
+  await page.getByRole('link', { name: 'Профиль' }).click()
+  await expect(card.getByText('Готово, партий: 3')).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByText('По 3 разобранным партиям').first()).toBeVisible()
+
+  // Порядок как на сайте: новые сверху
+  await page.goto('/#/')
+  await expect(page.locator('.review-card').first()).toContainText('foe2')
+})
+
 test('причины ошибок: пример открывает партию на этом ходу', async ({ page }) => {
   test.setTimeout(90_000)
   await chesscom(page)

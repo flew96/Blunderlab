@@ -141,6 +141,8 @@ time, .figure, .move-number { font-variant-numeric: tabular-nums; }
 .nav-link { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px 0 8px; border-radius: 8px; color: var(--text-2); font-size: 14px; font-weight: 500; text-decoration: none; transition: background-color 0.15s var(--ease), color 0.15s var(--ease); }
 .nav-link:hover { background: var(--raised); color: var(--text); }
 
+.nav-count { color: var(--text-3); font-size: 13px; font-weight: 400; font-variant-numeric: tabular-nums; }
+
 /* ---------- кнопки */
 
 /* Кнопка это клавиша: лицо лежит на ребре и при нажатии утапливается до упора. Ребро входит в высоту. */
@@ -431,6 +433,9 @@ footer p { margin: 8px 0 0; }
 .weak-spots button:is(:hover, [aria-expanded='true']) i { background: var(--blunder); }
 .weak-spots .examples { display: grid; gap: 4px; padding-bottom: 16px; }
 
+.batch > .button { justify-self: start; }
+.batch progress { max-width: none; }
+
 /* ---------- доска */
 
 .board { position: relative; width: 100%; aspect-ratio: 1; user-select: none; -webkit-user-select: none; background: var(--sq-light); }
@@ -608,6 +613,15 @@ progress::-moz-progress-bar { background: var(--go); }
 .practice-message.right, .practice-message.close { color: color-mix(in oklab, var(--best), var(--contrast) 24%); }
 .practice-message.wrong { color: var(--red); }
 
+/* ---------- задачи */
+
+.puzzles { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 24px; width: 100%; max-width: 688px; margin: 0 auto; padding: 24px 24px 64px; }
+.puzzles h1 { font-size: 32px; font-weight: 600; line-height: 40px; }
+.puzzles > header { display: grid; gap: 8px; }
+.puzzles .panel:not(.due) { padding: 20px; }
+.puzzles h2 { font-size: 17px; font-weight: 600; }
+.puzzle-story { display: grid; justify-items: start; gap: 4px; padding-top: 16px; border-top: 1px solid var(--line); width: 100%; }
+
 /* ---------- дебюты */
 
 .openings { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 24px; width: 100%; max-width: 1064px; margin: 0 auto; padding: 24px 24px 64px; }
@@ -618,8 +632,8 @@ progress::-moz-progress-bar { background: var(--go); }
 .openings .reviews { grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); }
 .openings .review-card { text-decoration: none; }
 .openings section > .button { margin-top: 12px; }
-.openings .due { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; font-size: 17px; font-weight: 500; }
-.openings .due .button { margin-top: 0; font-size: 15px; }
+.due.panel { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; font-size: 17px; font-weight: 500; }
+.due.panel .button { margin-top: 0; font-size: 15px; }
 .opening-name { font-weight: 500; overflow-wrap: anywhere; }
 
 .variations { margin: 12px -20px -20px; }
@@ -634,6 +648,7 @@ progress::-moz-progress-bar { background: var(--go); }
 .trainer .panel-body > .link { display: inline-block; margin-bottom: 4px; }
 
 .drill { display: grid; align-content: start; justify-items: start; gap: 12px; }
+.drill .segmented { margin: 0; }
 .line-moves { margin-inline: -6px; }
 .line-moves button { min-height: 32px; padding: 0 6px; border-radius: 6px; color: var(--text-2); transition: background-color 0.15s var(--ease), scale 0.28s var(--spring); }
 .line-moves button:hover { background: var(--raised); color: var(--text); }
@@ -754,10 +769,10 @@ button, a, label, .menu li { -webkit-tap-highlight-color: transparent; }
 }
 @media (max-width: 560px) {
   .top { gap: 12px; padding-inline: 16px; }
-  .new-review { width: 36px; padding: 0; }
-  .new-review span { display: none; }
+  /* Логотип рядом ведёт туда же */
+  .new-review { display: none; }
   .nav-link { width: 36px; padding: 0; justify-content: center; }
-  .nav-link span { display: none; }
+  .nav-link span, .nav-count { display: none; }
   .top nav { gap: 4px; }
   .account { padding-inline: 16px; align-content: start; }
   .privacy { padding: 24px 16px; }
@@ -775,6 +790,7 @@ button, a, label, .menu li { -webkit-tap-highlight-color: transparent; }
 @media (max-width: 359px) {
   .top { gap: 4px; padding-inline: 8px; }
   .top nav { gap: 0; }
+  .top .segmented button { padding: 0 6px; }
 }
 @media (hover: none) {
   .way-hint { display: none; }

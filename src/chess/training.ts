@@ -42,6 +42,8 @@ export interface Mark {
   level: number
   /** Когда повторить */
   due: number
+  /** Когда отвечали в последний раз. Нет у отметок, сделанных до синхронизации */
+  at?: number
 }
 export type Marks = Record<string, Mark>
 

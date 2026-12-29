@@ -1,12 +1,12 @@
 import { use, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Chess } from 'chess.js'
 import { openFromAccount, useAccount } from './account/account.ts'
-import { keyMoment } from './chess/moment.ts'
 import { parseGame } from './chess/pgn.ts'
-import { gameStats } from './chess/stats.ts'
 import type { Color, OpeningBook } from './chess/types.ts'
 import type { Strength } from './engine/analyze.ts'
+import { batchState, subscribeBatch } from './engine/batch.ts'
 import { useI18n, type Lang } from './i18n/context.ts'
+import { finished } from './store/finish.ts'
 import { getDrawings, getGame, gameId, saveGame, setDrawings, setLines } from './store/library.ts'
 import { listProfiles } from './store/profiles.ts'
 import { ALL_GAMES, sideOf } from './store/stats.ts'
@@ -17,10 +17,13 @@ import { GameView } from './ui/GameView.tsx'
 import { Home } from './ui/Home.tsx'
 import { Icon } from './ui/Icon.tsx'
 import { OpeningsView } from './ui/OpeningsView.tsx'
+import { PlayView } from './ui/PlayView.tsx'
 import { PositionView } from './ui/PositionView.tsx'
 import { Privacy } from './ui/Privacy.tsx'
 import { ProfileView } from './ui/ProfileView.tsx'
+import { PuzzlesView } from './ui/PuzzlesView.tsx'
 import { Segmented } from './ui/Segmented.tsx'
+import { SharedView } from './ui/SharedView.tsx'
 import { useErrorText } from './ui/useErrorText.ts'
 import { recognizeImage } from './vision/recognize.ts'
 
@@ -29,18 +32,22 @@ const bookPromise = import('./data/openings.json').then((m) => m.default as unkn
 type Route =
   | { view: 'home' }
   | { view: 'game'; id: string; ply: number }
-  | { view: 'position'; fen: string; side: Color }
+  | { view: 'position' | 'play'; fen: string; side: Color }
+  | { view: 'shared'; data: string }
   | { view: 'editor' }
   | { view: 'account' }
   | { view: 'openings'; path: string[] }
+  | { view: 'puzzles'; what?: string }
   | { view: 'profile' }
   | { view: 'privacy' }
 
 function parseRoute(hash: string): Route {
   const [, view, value, extra] = hash.split('/')
   if (view === 'game' && value) return { view, id: value, ply: Number(extra) || 0 }
-  if (view === 'position' && value) return { view, fen: decodeURIComponent(value), side: extra === 'b' ? 'b' : 'w' }
+  if ((view === 'position' || view === 'play') && value) return { view, fen: decodeURIComponent(value), side: extra === 'b' ? 'b' : 'w' }
   if (view === 'openings') return { view, path: hash.split('/').slice(2).filter(Boolean).map(decodeURIComponent) }
+  if (view === 'shared' && value) return { view, data: value }
+  if (view === 'puzzles') return { view, what: value || undefined }
   if (view === 'editor' || view === 'account' || view === 'profile' || view === 'privacy') return { view }
   return { view: 'home' }
 }
@@ -87,6 +94,7 @@ export function App() {
   // Живут здесь, чтобы после просмотра партии вернуться к тому же списку и тем же цифрам.
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState(ALL_GAMES)
+  const batch = useSyncExternalStore(subscribeBatch, batchState)
   const latest = useRef(0)
 
   const startGame = (pgn: string, side?: Color, strength: Strength = 'normal') => {
@@ -173,18 +181,24 @@ export function App() {
       case 'game':
         return <SavedGameView key={`${hash} ${version}`} id={route.id} ply={route.ply} book={book} missing={missing}
           onDeeper={(pgn, side) => startGame(pgn, side, 'deep')} />
+      case 'shared':
+        return <SharedView key={route.data} data={route.data} book={book} missing={missing} />
       case 'position':
+      case 'play':
         try {
           new Chess(route.fen)
         } catch {
           return missing(t.position.badFen)
         }
+        if (route.view === 'play') return <PlayView key={hash} fen={route.fen} side={route.side} onReview={(pgn, side) => startGame(pgn, side)} />
         return <PositionView key={hash} fen={route.fen} side={route.side} book={book} onEdit={() => openEditor({ fen: route.fen, side: route.side })} />
       case 'account':
       case 'profile':
         return <ProfileView book={book} onOpen={open} signIn={route.view === 'account'} filter={filter} onFilter={setFilter} />
       case 'openings':
         return <OpeningsView key={route.path.join('/')} path={route.path} book={book} />
+      case 'puzzles':
+        return <PuzzlesView key={route.what} what={route.what} book={book} />
       case 'privacy':
         return <Privacy />
       case 'editor':
@@ -196,7 +210,7 @@ export function App() {
     <>
       <header className="top">
         <a className="logo" href="#/">Blunderlab</a>
-        {(route.view === 'game' || route.view === 'position' || route.view === 'editor') && (
+        {(route.view === 'game' || route.view === 'shared' || route.view === 'position' || route.view === 'play' || route.view === 'editor') && (
           <a className="button new-review" href="#/" aria-label={t.nav.new}><Icon name="plus" size={18} /><span>{t.nav.new}</span></a>
         )}
         <nav>
@@ -204,11 +218,15 @@ export function App() {
           <button className="icon-button" onClick={toggleTheme} aria-label={theme === 'dark' ? t.nav.toLight : t.nav.toDark} title={theme === 'dark' ? t.nav.toLight : t.nav.toDark}>
             <Icon name={theme === 'dark' ? 'sun' : 'moon'} />
           </button>
+          <a className="nav-link" href="#/puzzles" aria-label={t.puzzles.nav} aria-current={route.view === 'puzzles' ? 'page' : undefined}>
+            <Icon name="target" /><span>{t.puzzles.nav}</span>
+          </a>
           <a className="nav-link" href="#/openings" aria-label={t.openings.nav} aria-current={route.view === 'openings' ? 'page' : undefined}>
             <Icon name="book" /><span>{t.openings.nav}</span>
           </a>
           <a className="nav-link" href="#/profile" title={account.email} aria-label={t.nav.profile} aria-current={route.view === 'profile' || route.view === 'account' ? 'page' : undefined}>
             <Icon name="user" /><span>{t.nav.profile}</span>
+            {batch.status === 'running' && <small className="nav-count" title={t.batch.progress(batch.done, batch.total)}>{batch.done}/{batch.total}</small>}
           </a>
         </nav>
       </header>
@@ -254,9 +272,7 @@ function SavedGameView({ id, ply, book, missing, onDeeper }: {
   const side = entry.side ?? sideOf(entry, Object.values(listProfiles()))
   return (
     <GameView game={game} evals={review.evals} book={book} strength={entry.strength} side={side} start={ply} onCancel={() => open('#/')}
-      onDone={(evals, report) => saveGame({
-        ...entry, savedAt: Date.now(), accuracy: { w: report.white.accuracy, b: report.black.accuracy }, moment: keyMoment(game, report, entry.side), stats: gameStats(game, evals, report),
-      }, { pgn: review.pgn, evals, lines: getGame(id)?.review.lines })}
+      onDone={(evals, report) => saveGame(finished({ ...entry, savedAt: Date.now() }, game, evals, report), { pgn: review.pgn, evals, lines: getGame(id)?.review.lines })}
       lines={review.lines} onLines={(lines) => setLines(id, lines)}
       drawings={drawings} onDrawings={(all) => setDrawings(id, all)}
       onDeeper={() => onDeeper(review.pgn, entry.side)} />

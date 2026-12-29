@@ -1,25 +1,53 @@
-import { useState } from 'react'
+import { useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { CATEGORY_ORDER } from '../chess/categories.ts'
+import { departureOf } from '../chess/departure.ts'
+import { figurine } from '../chess/notation.ts'
+import { variationOf } from '../chess/training.ts'
 import type { Category, Color, Game, Phase, Report } from '../chess/types.ts'
 import { useI18n } from '../i18n/context.ts'
 import { family } from '../store/stats.ts'
+import { listMarks, subscribeMarks } from '../store/training.ts'
 import { Badge } from './Badge.tsx'
 import { moveLabel, openingUrl } from './format.ts'
+import { useRepertoire } from './useRepertoire.ts'
 
 interface Props {
   game: Game
   report: Report
   names: Record<Color, string>
+  /** За кого играл человек. Нет, если партия чужая */
+  side?: Color
+  onShow: (ply: number) => void
+  /** Кнопка со ссылкой на разбор */
+  share: ReactNode
   onJump: (category: Category, color: Color) => void
   onDeeper?: () => void
   /** Скачать партию с оценками и вариантами */
   onDownload: () => void
 }
 
+/** Кто и где вышел из теории, а если вариант учили, то где забыли его. */
+function DepartureNote({ game, report, side, onShow }: Pick<Props, 'game' | 'report' | 'onShow'> & { side: Color }) {
+  const { t } = useI18n()
+  const all = useRepertoire()
+  const marks = useSyncExternalStore(subscribeMarks, listMarks)
+  const found = useMemo(() => all && departureOf(game, side, all, marks, report.opening?.ply ?? 0, report.opening?.name), [all, game, side, marks, report])
+  if (!found) return null
+  const { at, own, learned, expected, line } = found
+  const moves = expected.map(figurine)
+  const text = learned ? t.departure.forgot : own ? t.departure.own : t.departure.opponent
+  return (
+    <p className="report-opening">
+      {text} <button className="link" onClick={() => onShow(at + 1)}>{moveLabel(game.plies[at])}</button>. {t.departure.expected(moves)}<br />
+      <a className="link" href={openingUrl(family(line.name), side, variationOf(line.name))}>{learned ? t.departure.repeat : t.departure.learn}</a>
+    </p>
+  )
+}
+
 const PHASES: Phase[] = ['opening', 'middlegame', 'endgame']
 
 /** Табло: белые слева, чёрные справа, между ними то, что сравнивается. */
-export function ReportPanel({ game, report, names, onJump, onDeeper, onDownload }: Props) {
+export function ReportPanel({ game, report, names, side, onShow, share, onJump, onDeeper, onDownload }: Props) {
   const { t } = useI18n()
   const [copied, setCopied] = useState(false)
   const sides = { w: report.white, b: report.black }
@@ -73,6 +101,7 @@ export function ReportPanel({ game, report, names, onJump, onDeeper, onDownload 
           <a className="link" href={openingUrl(family(report.opening.name))}>{t.openings.practice}</a>
         </p>
       )}
+      {side && <DepartureNote game={game} report={report} side={side} onShow={onShow} />}
       <div className="button-grid">
         <button className="button" onClick={async () => {
           await navigator.clipboard.writeText(game.pgn)
@@ -80,6 +109,7 @@ export function ReportPanel({ game, report, names, onJump, onDeeper, onDownload 
           setTimeout(() => setCopied(false), 1500)
         }}>{copied ? t.review.copied : t.review.copyPgn}</button>
         <button className="button" title={t.review.downloadHint} onClick={onDownload}>{t.review.downloadPgn}</button>
+        {share}
         {onDeeper && <button className="button" onClick={onDeeper}>{t.review.deeper}</button>}
       </div>
     </div>

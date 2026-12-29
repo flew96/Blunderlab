@@ -2,6 +2,7 @@ import type { Variation } from '../ui/variation.ts'
 import { clearGames, dropReview, getGame, keepGame, listGames, setIndex, type FullGame, type SavedGame } from './library.ts'
 import { clearProfiles } from './profiles.ts'
 import { changeSync, forget, syncState } from './syncState.ts'
+import { clearMarks } from './training.ts'
 
 export interface RemoteGame extends FullGame {
   rev: string
@@ -29,6 +30,7 @@ export function claim(userId: string) {
   if (owner) {
     clearGames((id) => !revs[id])
     clearProfiles()
+    clearMarks()
   }
   changeSync((s) => { s.owner = userId })
 }
@@ -49,9 +51,11 @@ export const pending = () => waiting().length + syncState().gone.length
 
 const key = (v: Variation) => `${v.anchor} ${v.moves.join(' ')}`
 
+const DEPTH: Record<SavedGame['strength'], number> = { fast: 0, normal: 1, deep: 2 }
+
 /** Партию изменили в двух местах: варианты складываем, анализ берём более глубокий. */
 export function merge(mine: FullGame, theirs: FullGame): FullGame & { changed: boolean } {
-  const deeper = !!mine.review.evals && mine.entry.strength === 'deep' && theirs.entry.strength !== 'deep'
+  const deeper = !!mine.review.evals && DEPTH[mine.entry.strength] > DEPTH[theirs.entry.strength]
   const lines = [...(theirs.review.lines ?? [])]
   const known = new Set(lines.map(key))
   const added = (mine.review.lines ?? []).filter((v) => !known.has(key(v)))

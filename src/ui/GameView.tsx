@@ -3,7 +3,7 @@ import { ERRORS, IMPROVABLE } from '../chess/categories.ts'
 import { explain } from '../chess/explain.ts'
 import { annotatedPgn } from '../chess/export.ts'
 import { figurine, parseUci, sanOf } from '../chess/notation.ts'
-import { bookPlies, buildReport, classify } from '../chess/report.ts'
+import { bookPlies, buildReport, classify, terminalEval } from '../chess/report.ts'
 import type { Category, Color, Game, OpeningBook, PositionEval, Report } from '../chess/types.ts'
 import { STRENGTHS, analyzeGame, type Strength } from '../engine/analyze.ts'
 import { createEngine, poolSize } from '../engine/browser.ts'
@@ -16,10 +16,11 @@ import { downloadPgn } from './download.ts'
 import { useDrawings, type Drawings } from './drawing.ts'
 import { EngineLines } from './EngineLines.tsx'
 import { EvalBar } from './EvalBar.tsx'
-import { clock, moveLabel } from './format.ts'
+import { clock, moveLabel, playUrl } from './format.ts'
 import { MoveList } from './MoveList.tsx'
 import { PracticePanel } from './PracticePanel.tsx'
 import { ReportPanel } from './Report.tsx'
+import { ShareButton } from './ShareButton.tsx'
 import { Strip } from './Strip.tsx'
 import { useEngine } from './useEngine.ts'
 import { useLines } from './useLines.ts'
@@ -32,6 +33,8 @@ interface Props {
   evals?: PositionEval[]
   strength: Strength
   side?: Color
+  /** Разбор открыли по чужой ссылке: говорить «вы» не о ком */
+  foreign?: boolean
   /** С какого хода показать партию */
   start?: number
   lines?: Variation[]
@@ -45,7 +48,7 @@ interface Props {
 
 type Tab = 'report' | 'moves' | 'practice'
 
-export function GameView({ game, book, evals: ready, strength, side, start = 0, lines: savedLines, onLines, drawings, onDrawings, onDone, onDeeper, onCancel }: Props) {
+export function GameView({ game, book, evals: ready, strength, side, foreign, start = 0, lines: savedLines, onLines, drawings, onDrawings, onDone, onDeeper, onCancel }: Props) {
   const { t } = useI18n()
   const [partial, setPartial] = useState<(PositionEval | undefined)[]>([])
   const [evals, setEvals] = useState<PositionEval[] | null>(ready ?? null)
@@ -99,6 +102,7 @@ export function GameView({ game, book, evals: ready, strength, side, start = 0, 
   const lines = useLines({ game, evals: known, report, book, ply, search, live: engineOn && tab === 'moves', initial: savedLines, onChange: onLines })
   const own = lines.move
   const { fen, evaluation: current } = lines
+  const over = useMemo(() => !!terminalEval(fen), [fen])
 
   const go = (to: number) => {
     lines.leave()
@@ -229,7 +233,8 @@ export function GameView({ game, book, evals: ready, strength, side, start = 0, 
         </div>
         <div className="panel-body">
           {tab === 'report' && report && (
-            <ReportPanel game={game} report={report} names={names} onDeeper={strength === 'deep' ? undefined : onDeeper}
+            <ReportPanel game={game} report={report} names={names} side={foreign ? undefined : side} onShow={go}
+              share={<ShareButton game={game} evals={evals!} side={orientation} />} onDeeper={strength === 'deep' ? undefined : onDeeper}
               onDownload={() => downloadPgn([`${names.w} – ${names.b}`, game.date?.replaceAll('.??', '')].filter(Boolean).join(', '), annotatedPgn(game, evals!, report, lines.shown))}
               onJump={(category: Category, color: Color) => jumpTo((i) => report.verdicts[i].category === category && game.plies[i].color === color)} />
           )}
@@ -266,6 +271,7 @@ export function GameView({ game, book, evals: ready, strength, side, start = 0, 
                     <p className="note-links">
                       {weak && verdict.best && <button className="link" onClick={showBetter}>{t.review.showLine}: {figurine(sanOf(shownMove.before, verdict.best))}</button>}
                       {own && <button className="link" onClick={() => go(ply)}>{t.review.back}</button>}
+                      {!over && <a className="link" href={playUrl(fen, side ?? orientation)}>{t.play.open}</a>}
                     </p>
                   </>
                 ) : (

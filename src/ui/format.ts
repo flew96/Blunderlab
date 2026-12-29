@@ -45,4 +45,7 @@ export const openingUrl = (family: string, side?: Color, variation?: string) =>
   ['#/openings', ...[family, side, variation].filter((part) => part !== undefined).map(encodeURIComponent)].join('/')
 export const ALL_LINES = '*'
 
+/** Доиграть позицию с движком за эту сторону. */
+export const playUrl = (fen: string, side: Color) => `#/play/${encodeURIComponent(fen)}/${side}`
+
 export const resultLabel = (result: string) => result.replace('1/2-1/2', '½–½').replace('-', '–')

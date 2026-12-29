@@ -106,10 +106,19 @@ export function dropReview(id: string) {
   remove(drawingsKey(id))
 }
 
-/** Кладёт партию в браузер, ничего не помечая для отправки. */
-export function keepGame({ entry, review }: FullGame) {
-  session.set(entry.id, { entry, review })
+/** Сколько ещё партий поместится в список, не вытесняя старые. */
+export const roomLeft = (count = listGames().length) => Math.max(0, (syncState().owner ? LIMIT.account : LIMIT.local) - count)
+
+/**
+ * Кладёт партию в браузер, ничего не помечая для отправки.
+ * evict — если места нет, удалить самые старые разборы. Без этого возвращает false и ничего не меняет.
+ */
+export function keepGame({ entry, review }: FullGame, evict = true): boolean {
   const { owner, revs, have, dirty } = syncState()
+  // Из аккаунта вытесненный разбор можно вернуть, а здесь он пропал бы совсем.
+  if (!evict && !listGames().some((g) => g.id === entry.id) && !roomLeft()) return false
+  if (!evict && !owner && !write(reviewKey(entry.id), review)) return false
+  session.set(entry.id, { entry, review })
   const games = [entry, ...listGames().filter((g) => g.id !== entry.id)].sort((a, b) => b.savedAt - a.savedAt)
   const kept = games.slice(0, owner ? LIMIT.account : LIMIT.local)
   for (const old of games.slice(kept.length)) dropReview(old.id)
@@ -125,11 +134,13 @@ export function keepGame({ entry, review }: FullGame) {
   }
   if (owner && freed.length) changeSync((s) => freed.forEach((id) => delete s.have[id]))
   setIndex(owner ? kept : kept.filter((g) => !freed.includes(g.id)))
+  return true
 }
 
-export function saveGame(entry: SavedGame, review: StoredReview) {
-  keepGame({ entry, review })
-  touch(entry.id)
+export function saveGame(entry: SavedGame, review: StoredReview, evict = true): boolean {
+  const kept = keepGame({ entry, review }, evict)
+  if (kept) touch(entry.id)
+  return kept
 }
 
 /** Мини-доска и цифры для статистики вычисляются из разбора, поэтому отправлять их отдельно незачем. */

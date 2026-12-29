@@ -1,4 +1,4 @@
--- Blunderlab: партии пользователей.
+-- Blunderlab: партии и прогресс пользователей.
 -- Выполнить один раз: Supabase → SQL Editor → вставить → Run.
 begin;
 
@@ -62,6 +62,31 @@ end $$;
 
 create trigger limit_games before insert on public.games
   for each row execute function private.limit_games();
+
+-- Прогресс тренировок: дебюты и задачи. В старую базу его добавляет progress.sql.
+create table public.progress (
+  user_id uuid primary key default auth.uid() references auth.users (id) on delete cascade,
+  -- {"w e4 c5 Nf3": {"level": 2, "due": …, "at": …}, "p 1abc 24": {…}}
+  marks jsonb not null default '{}',
+  updated_at timestamptz not null default now(),
+  constraint progress_marks_size check (octet_length(marks::text) <= 1000000)
+);
+
+-- Каждый видит и меняет только свой прогресс.
+alter table public.progress enable row level security;
+
+create policy "own progress: read" on public.progress for select to authenticated
+  using ((select auth.uid()) = user_id);
+create policy "own progress: add" on public.progress for insert to authenticated
+  with check ((select auth.uid()) = user_id);
+create policy "own progress: change" on public.progress for update to authenticated
+  using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+
+revoke all on public.progress from anon, authenticated;
+grant select, insert, update on public.progress to authenticated;
+
+create trigger touch_progress before insert or update on public.progress
+  for each row execute function private.touch_game();
 
 -- Удаление собственного аккаунта. Партии удаляются вместе с ним.
 create function private.delete_account() returns void
