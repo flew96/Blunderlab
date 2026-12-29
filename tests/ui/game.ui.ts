@@ -19,8 +19,25 @@ test('партия: анализ, свой вариант, рисунки и PGN
   await expect(page.getByRole('button', { name: 'Разобрать ошибки' })).toBeVisible({ timeout: 60_000 })
   await expect(drawn).toHaveCount(1)
 
-  // Вместо 1…e5
+  // Лучший ход показан стрелкой: после мата её нет, после ошибки она зелёная, после обычного хода синяя
+  const engine = page.locator('.arrow.engine')
+  const better = page.locator('.arrow.better')
+  await page.keyboard.press('ArrowDown')
+  await expect(page.locator('.note-title')).toContainText('f7#')
+  await expect(engine).toHaveCount(0)
+  await page.keyboard.press('ArrowLeft')
+  await expect(better).toHaveCount(1)
+  await expect(engine).toHaveCount(0)
+  await page.keyboard.press('ArrowUp')
   await page.keyboard.press('ArrowRight')
+  await expect(engine).toHaveCount(1)
+  await expect(better).toHaveCount(0)
+  await page.locator('.engine .switch').click()
+  await expect(engine).toHaveCount(0)
+  await page.locator('.engine .switch').click()
+  await expect(engine).toHaveCount(1)
+
+  // Вместо 1…e5
   await pull(page, 'c7', 'c5')
   await expect(page.locator('.branch')).toContainText('c5')
   await click(page, 'c5', { button: 'right' })

@@ -158,7 +158,7 @@ export function GameView({ game, book, evals: ready, strength, side, start = 0, 
   const weak = verdict && IMPROVABLE.has(verdict.category)
   const arrows: Arrow[] = []
   if (weak && verdict.best) arrows.push({ ...parseUci(verdict.best), kind: 'better' })
-  else if (own && engineOn && current?.lines[0].pv[0]) arrows.push({ ...parseUci(current.lines[0].pv[0]), kind: 'engine' })
+  else if (engineOn && current?.lines[0].pv[0]) arrows.push({ ...parseUci(current.lines[0].pv[0]), kind: 'engine' })
 
   /** Лучший ход движка вместо показанного, отдельной веткой. */
   const showBetter = () => {
